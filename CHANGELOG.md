@@ -42,6 +42,9 @@ instead of a slash command.
   `"isolation": false` turns the context part off. Every tool stays off
   either way (`CODEX_NO_TOOLS_OVERRIDES`): shell, web search, image viewing,
   connected apps, plugins, and sub-agents.
+- `validate_panel.py` accepts the `"teens"` and `"60s+"` age buckets that the
+  sampling-plan prompt prescribes; they used to hard-fail slot adherence as
+  unparseable.
 - **Token usage on Codex** is read from `codex exec --json` events and
   recorded in `run_metadata.json`. Codex does not report cost or serving
   model ids, so those stay empty.

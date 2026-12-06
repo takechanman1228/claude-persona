@@ -423,6 +423,30 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(vp._extract_state("Portland, OR"), "OR")
         self.assertEqual(vp._extract_state("Crown Heights, Brooklyn, NY"), "NY")
 
+    def test_slot_age_range_reads_every_bucket_the_plan_may_use(self):
+        self.assertEqual(vp._slot_age_range("30s"), (30, 39))
+        self.assertEqual(vp._slot_age_range("teens"), (13, 19))
+        self.assertEqual(vp._slot_age_range("60s+"), (60, None))
+        self.assertIsNone(vp._slot_age_range("middle-aged"))
+
+    def test_slot_adherence_accepts_teens_and_open_ended_buckets(self):
+        personas = [
+            _make_persona("Ana Ruiz", 17, "Female", "Student", "Austin, TX", "Seg", "seg"),
+            _make_persona("Bo Lind", 74, "Male", "Retired teacher", "Reno, NV", "Seg", "seg"),
+            _make_persona("Cy Park", 45, "Male", "Plumber", "Tulsa, OK", "Seg", "seg"),
+        ]
+        plan = [
+            {"slot": 1, "name": "Ana Ruiz", "segment": "Seg", "age_bucket": "teens", "gender": "Female"},
+            {"slot": 2, "name": "Bo Lind", "segment": "Seg", "age_bucket": "60s+", "gender": "Male"},
+            {"slot": 3, "name": "Cy Park", "segment": "Seg", "age_bucket": "30s", "gender": "Male"},
+        ]
+        result = vp.check_slot_adherence({"sampling_plan": plan}, personas)
+        self.assertFalse(result["passed"])
+        self.assertEqual(
+            [(v["persona"], v["field"]) for v in result["details"]["violations"]],
+            [("Cy Park", "age_bucket")],
+        )
+
     def test_age_bucket(self):
         self.assertEqual(vp._age_bucket(22), "20-24")
         self.assertEqual(vp._age_bucket(30), "30-34")

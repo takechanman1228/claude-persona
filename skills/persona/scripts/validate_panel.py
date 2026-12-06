@@ -120,6 +120,22 @@ def _age_bucket(age):
     return f"{lower}-{lower + 4}"
 
 
+def _slot_age_range(bucket):
+    """Age range a sampling-plan `age_bucket` stands for, or None if unreadable.
+
+    '30s' -> (30, 39), 'teens' -> (13, 19), '60s+' -> (60, None)
+    """
+    text = str(bucket).strip().lower()
+    if text == "teens":
+        return (13, 19)
+    open_ended = text.endswith("+")
+    digits = text.rstrip("+").rstrip("s")
+    if not digits.isdigit():
+        return None
+    start = int(digits)
+    return (start, None if open_ended else start + 9)
+
+
 def _get_big_five(persona):
     """Extract Big Five scores as a 5-element list [O, C, E, A, N]."""
     bf = persona.get("persona", {}).get("personality", {}).get("big_five", {})
@@ -470,19 +486,8 @@ def check_slot_adherence(manifest, personas):
         if slot_age_bucket:
             actual_age = _get_age(persona)
             actual_bucket = _age_bucket(actual_age)
-            # Parse expected bucket: "30s" -> age 30-39
-            expected_decade = slot_age_bucket.rstrip("s")
-            try:
-                decade_start = int(expected_decade)
-                if not (decade_start <= actual_age < decade_start + 10):
-                    violations.append({
-                        "slot": slot_idx,
-                        "persona": _get_name(persona),
-                        "field": "age_bucket",
-                        "expected": slot_age_bucket,
-                        "actual": f"{actual_age} ({actual_bucket})",
-                    })
-            except ValueError:
+            age_range = _slot_age_range(slot_age_bucket)
+            if age_range is None:
                 violations.append({
                     "slot": slot_idx,
                     "persona": _get_name(persona),
@@ -490,6 +495,16 @@ def check_slot_adherence(manifest, personas):
                     "expected": slot_age_bucket,
                     "actual": f"unparseable bucket: {slot_age_bucket}",
                 })
+            else:
+                lowest, highest = age_range
+                if actual_age < lowest or (highest is not None and actual_age > highest):
+                    violations.append({
+                        "slot": slot_idx,
+                        "persona": _get_name(persona),
+                        "field": "age_bucket",
+                        "expected": slot_age_bucket,
+                        "actual": f"{actual_age} ({actual_bucket})",
+                    })
 
         # Check gender
         if slot_gender and _get_gender(persona).lower() != slot_gender.lower():

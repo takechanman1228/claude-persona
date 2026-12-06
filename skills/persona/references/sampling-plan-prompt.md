@@ -53,7 +53,7 @@ Return a JSON array with exactly {{count}} objects. Each object is one slot:
 |-------|--------|---------|
 | `slot` | 1 to N | Sequential identifier |
 | `segment` | Segment name (from allocation) | Must match exactly |
-| `age_bucket` | `"teens"`, `"20s"`, `"30s"`, `"40s"`, `"50s"`, `"60s+"` | Decade range |
+| `age_bucket` | `"teens"`, `"20s"`, `"30s"`, `"40s"`, `"50s"`, `"60s+"` | Decade range (`"teens"` is 13-19, `"60s+"` is 60 and over) |
 | `gender` | `"Male"`, `"Female"`, `"Non-binary"` | Gender identity |
 | `occupation_tier` | `"professional"`, `"service"`, `"trade"`, `"creative"`, `"student"`, `"retired"` | Job category (not specific title) |
 | `geography_type` | `"urban"`, `"suburban"`, `"small-city"`, `"rural"` | Setting type |

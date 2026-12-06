@@ -1,9 +1,9 @@
 # Topic-Only Persona Generation Flow
 
 This is the default flow when `--segments` is not specified. It mirrors TinyPersonFactory's
-`_compute_sampling_dimensions()` + `_compute_sample_plan()` approach as inline Claude reasoning.
+`_compute_sampling_dimensions()` + `_compute_sample_plan()` approach as the host agent's own reasoning.
 
-## Step 1: Diversity Dimension Inference (Claude internal reasoning)
+## Step 1: Diversity Dimension Inference (your own reasoning, not shown to the user)
 
 Determine 3-5 diversity axes relevant to the topic **and the target market**. These are
 **independent dimensions**, not predefined clusters (segments). Each dimension has a range
@@ -79,6 +79,6 @@ Create `personas/{survey-id}/manifest.json`:
 | Grouping | Per-persona archetype labels | Shared segment names |
 | Default N | 5 | 15 (3 segments × 5) |
 | Diversity method | Independent dimension axes | Within-segment variation |
-| Confirmation | Panel table only | Segment table → panel table |
+| Confirmation | None; show the panel table and carry on | Approval of inferred segments, then the panel table |
 | manifest.json | `"generation_mode": "topic-only"` | `"generation_mode": "segment-driven"` |
 | Cross-tab analysis | Persona comparison table | Segment × response table |

@@ -52,7 +52,8 @@ Read the rest from the request rather than asking for it:
   the user asks for. Small, well-differentiated panels beat large generic ones.
 - **Options to compare**: these must come from the user. If they asked to
   compare concepts without describing them, ask for the descriptions; do not
-  invent the stimuli.
+  invent the stimuli. The same goes for anything a question points at ("this
+  ad", "our pricing page"): get the actual text before running.
 
 Flags such as `--count 10`, `--market japan`, `--segments`, and
 `--panel <id>` mean the same as saying so in words.
@@ -109,9 +110,13 @@ asks for segments:
 
 1. If only a topic was given, infer three or four segments with
    `references/segment-inference-prompt.md` and get the user's approval.
-2. Allocate personas to segments by arithmetic, not by feel:
-   `floor(count / segments)` each, with the remainder going one apiece to the
-   first segments. Check the total before generating.
+2. Allocate personas to segments by arithmetic, not by feel. With a customer
+   mix (shares or weights), allocate in proportion: multiply each share by
+   the count, round down, and hand the leftover personas to the largest
+   fractional parts (12 personas at 40/35/25% is 5/4/3). If the shares do not
+   add up to 100%, scale them so they do and say so. With no mix, split
+   evenly: `floor(count / segments)` each, the remainder going one apiece to
+   the first segments. Check the total before generating.
 3. Write a sampling plan with one row per persona
    (`references/sampling-plan-prompt.md`) and confirm the row counts match.
 4. Generate one segment at a time with
@@ -122,9 +127,26 @@ asks for segments:
 **Save and validate.** Write each persona to
 `personas/<survey-id>/<First_Last>.json` and a `manifest.json` beside them. A
 survey id reads like `running-shoes-us-15p-2026-04`. The manifest fields are
-shown in `references/topic-only-generation-flow.md`; a segment-driven
-manifest also records `segments` (each with a `description`),
-`requested_count`, and `sampling_plan`. Then run:
+shown in `references/topic-only-generation-flow.md`. A segment-driven
+manifest changes `generation_mode` and adds three fields, which the validator
+reads:
+
+```json
+{
+  "generation_mode": "segment-driven",
+  "requested_count": 12,
+  "segments": [
+    {"name": "Dual-Income Couples", "count": 5, "description": "Both partners work, no children..."}
+  ],
+  "sampling_plan": [
+    {"slot": 1, "name": "Camille Renaud", "segment": "Dual-Income Couples", "age_bucket": "30s", "gender": "Female"}
+  ]
+}
+```
+
+Each segment's `count` is its allocation, and each sampling-plan row gets the
+`name` of the persona generated for it, so the validator can check that
+persona against its row. Then run:
 
 ```bash
 python3 <skill-dir>/scripts/validate_panel.py --panel-dir personas/<survey-id> --requested-count <N> --json
@@ -178,10 +200,14 @@ Ask:
   "topic": "<manifest category>",
   "variables": {
     "category": "<manifest category>",
-    "user_question": "<the user's question, verbatim>"
+    "user_question": "<the user's question, in their words>"
   }
 }
 ```
+
+Personas see only what is in the config. If the question refers to something
+from the conversation or a file (an ad, a tagline, a price list), put that
+material into `user_question` along with the question.
 
 **Run it** from the working directory:
 
@@ -193,20 +219,23 @@ This fans out one isolated call per persona, validates each response,
 retries failures, then writes `results.json`, `run_metadata.json`,
 `summary.json`, `results.csv`, charts, and `report.md` to the run
 directory. With no `backend` in the config, the engine uses the CLI of the
-agent it is running under (`claude` or `codex`). `--dry-run` prints the first
-persona's prompt without calling a model.
+agent it is running under, or failing that whichever of `claude` and `codex`
+is installed. `--dry-run` prints the first persona's prompt without calling a
+model.
 
 Model choice, cost caps, effort, fallback models, and the flags that switch
 off isolation or structured output are in `references/command-details.md`.
 Leave them at their defaults unless the user asks, or the panel is large
 enough that cost deserves a mention first.
 
-If the script exits non-zero, read `run_metadata.json` (`failure_stage`,
-`preflight.error`, `per_persona[].error`) and report what failed before
-suggesting a fix. `references/troubleshooting.md` covers the common cases.
-The analysis step needs pandas, matplotlib, and seaborn; if they are missing,
-say so and install them with the user's consent
-(`python3 -m pip install -r <skill-dir>/requirements.txt`).
+If the script exits non-zero, read its error output and `run_metadata.json`
+(`failure_stage`, `preflight.error`, `per_persona[].error`) and report what
+failed before suggesting a fix. `references/troubleshooting.md` covers the
+common cases. The analysis step needs pandas, matplotlib, and seaborn; if
+they are missing, say so and install them with the user's consent
+(`python3 -m pip install -r <skill-dir>/requirements.txt`). The persona
+answers are already saved by then, so re-run only the analysis (the command
+is in `references/troubleshooting.md`) instead of the whole study.
 
 ## Report the findings
 

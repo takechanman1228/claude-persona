@@ -93,17 +93,11 @@ ensuring compatibility with existing persona libraries.
    - Ethnicity: representative mix
    - Personality: mix of Big Five profiles (not all agreeable/open)
 
-### Minimal vs Full Persona
+### Always the full schema
 
-**Minimal** (for quick surveys, ≤10 personas):
-- name, age, occupation.title, gender, residence, style
-- personality.big_five (numeric scores)
-- 2-3 key preferences/interests relevant to the survey topic
-
-**Full** (for rich simulations, reusable library):
-- All fields populated as in the schema above
-- Detailed style, behaviors, and routines
-- 10+ interests, likes, dislikes each
+Populate every field in the schema above, whatever the panel size, with
+detailed style, behaviors, and routines. The engine builds each persona's
+prompt from these fields, so a thin persona gives thin answers.
 
 ### Segment-Driven Generation
 
