@@ -2,7 +2,16 @@
 
 ## 0. Deterministic Smoke Checks
 
-Run these from the repository root on normal code changes.
+Run these from the repository root on normal code changes. CI
+(`.github/workflows/ci.yml`) runs the unit tests on every pull request, on
+Linux, macOS, and Windows, together with the installers, a few static checks,
+and `claude plugin validate`. None of it calls a model.
+
+`tests/test_end_to_end.py` starts the engine as a real process with `claude`
+and `codex` replaced by `tests/support/fake_cli.py`. It checks what a full
+run promises (one isolated, tool-less call per persona; results, metadata,
+and report written; a bad answer retried) but says nothing about what a real
+model answers. For that, use the release gate in section 4.
 
 ### Unit tests
 
