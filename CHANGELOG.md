@@ -42,6 +42,8 @@ instead of a slash command.
   `"isolation": false` turns the context part off. Every tool stays off
   either way (`CODEX_NO_TOOLS_OVERRIDES`): shell, web search, image viewing,
   connected apps, plugins, and sub-agents.
+- A plugin icon (`skills/persona/assets/icon.svg` / `.png`), referenced from
+  the Claude Code and Codex manifests and the skill's `agents/openai.yaml`.
 - `validate_panel.py` accepts the `"teens"` and `"60s+"` age buckets that the
   sampling-plan prompt prescribes; they used to hard-fail slot adherence as
   unparseable.

@@ -19,5 +19,6 @@
     "panel",
     "agent-skills",
     "tinytroupe"
-  ]
+  ],
+  "icon": "./skills/persona/assets/icon.png"
 }

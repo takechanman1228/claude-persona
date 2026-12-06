@@ -133,6 +133,23 @@ class ManifestConsistencyTests(unittest.TestCase):
         self.assertEqual(self.claude_marketplace["plugins"][0]["name"], name)
         self.assertEqual(self.codex_marketplace["plugins"][0]["name"], name)
 
+    def test_icon_paths_point_at_files_inside_the_skill(self):
+        interface = self.portable_plugin["extensions"]["com.openai"]["interface"]
+        plugin_icons = [
+            self.claude_plugin["icon"],
+            interface["composerIcon"],
+            interface["logo"],
+        ]
+        for path in plugin_icons:
+            self.assertTrue(path.startswith("./skills/persona/"), path)
+            self.assertTrue((REPO_ROOT / path).is_file(), path)
+
+        openai_yaml = (SKILL_DIR / "agents" / "openai.yaml").read_text()
+        for key in ("icon_small", "icon_large"):
+            match = re.search(rf'^\s*{key}:\s*"(\./[^"]+)"', openai_yaml, re.M)
+            self.assertIsNotNone(match, key)
+            self.assertTrue((SKILL_DIR / match.group(1)).is_file(), match.group(1))
+
     def test_plugin_name_is_not_reserved(self):
         name = self.claude_plugin["name"]
         self.assertFalse(

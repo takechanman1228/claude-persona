@@ -27,12 +27,18 @@
         "longDescription": "Build a panel of synthetic customers for a market, ask it open questions, and compare product concepts or messages. Each persona answers in its own isolated model call, and results come back as a research report with themes, splits, and verbatims.",
         "developerName": "takechanman1228",
         "category": "Productivity",
-        "capabilities": ["Read", "Write"],
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
         "websiteURL": "https://github.com/takechanman1228/claude-persona",
         "defaultPrompt": [
           "Use $persona to build a panel of Gen Z skincare shoppers in the US.",
           "Use $persona to test which of these three product concepts customers prefer."
-        ]
+        ],
+        "brandColor": "#E8632B",
+        "composerIcon": "./skills/persona/assets/icon.png",
+        "logo": "./skills/persona/assets/icon.png"
       }
     }
   }

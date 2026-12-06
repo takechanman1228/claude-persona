@@ -1,6 +1,9 @@
 interface:
   display_name: "Persona Panel"
   short_description: "Synthetic customer research with AI personas"
+  icon_small: "./assets/icon.svg"
+  icon_large: "./assets/icon.png"
+  brand_color: "#E8632B"
   default_prompt: "Use $persona to test which of these product concepts our target customers prefer."
 policy:
   allow_implicit_invocation: true
