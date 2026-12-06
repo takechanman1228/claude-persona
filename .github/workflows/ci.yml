@@ -160,7 +160,7 @@ jobs:
             $codex = "$env:USERPROFILE\.agents\skills\persona"
 
             & $shell -NoProfile -ExecutionPolicy Bypass -File "$repo\install.ps1" -All
-            if ($LASTEXITCODE -ne 0) { throw "$shell: install.ps1 exited with $LASTEXITCODE" }
+            if ($LASTEXITCODE -ne 0) { throw "${shell}: install.ps1 exited with $LASTEXITCODE" }
 
             $expected = Get-ChildItem "$repo\skills\persona" -Recurse -File |
               Where-Object { $_.FullName -notmatch '__pycache__' } |
@@ -169,7 +169,7 @@ jobs:
               $actual = Get-ChildItem $dir -Recurse -File |
                 ForEach-Object { $_.FullName.Substring($dir.Length) } | Sort-Object
               $diff = Compare-Object $expected $actual
-              if ($diff) { $diff | Out-String | Write-Host; throw "$shell: $dir differs from skills\persona" }
+              if ($diff) { $diff | Out-String | Write-Host; throw "${shell}: $dir differs from skills\persona" }
             }
 
             # A dry run needs a `claude` on PATH but never calls it.
@@ -183,12 +183,12 @@ jobs:
             $code = $LASTEXITCODE
             Pop-Location
             $env:PATH = $oldPath
-            if ($code -ne 0) { throw "$shell: installed simulate_survey.py --dry-run failed" }
-            if (-not ($out -match "Total personas: 10")) { throw "$shell: dry run output is incomplete" }
+            if ($code -ne 0) { throw "${shell}: installed simulate_survey.py --dry-run failed" }
+            if (-not ($out -match "Total personas: 10")) { throw "${shell}: dry run output is incomplete" }
 
             "y" | & $shell -NoProfile -ExecutionPolicy Bypass -File "$repo\uninstall.ps1"
-            if (Test-Path $claude) { throw "$shell: uninstall left the Claude copy" }
-            if (Test-Path $codex) { throw "$shell: uninstall left the Codex copy" }
+            if (Test-Path $claude) { throw "${shell}: uninstall left the Claude copy" }
+            if (Test-Path $codex) { throw "${shell}: uninstall left the Codex copy" }
             Write-Host "::endgroup::"
           }
 
