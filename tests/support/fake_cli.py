@@ -9,13 +9,17 @@ Usage: fake_cli.py <claude|codex> <the real CLI's arguments...>
 
 Environment:
   FAKE_CLI_LOG   directory that receives one JSON record per call
-  FAKE_CLI_MODE  ok (default) | preflight-fail | invalid-once
+  FAKE_CLI_MODE  ok (default) | preflight-fail | invalid-once |
+                 adherence-fail-once | invalid-unless-named
+  FAKE_CLI_VALID_NAMES  with invalid-unless-named: persona names, separated
+                 by "|", whose answers are valid; everyone else's never are
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -91,6 +95,18 @@ def answer(kind: str, schema: dict | None, prompt_text: str, log_dir: Path | Non
             sys.exit(1)
         return {"status": "ok", "check": "backend_preflight"}
     if kind == "adherence":
+        if mode == "adherence-fail-once" and log_dir is not None:
+            # First verdict for each persona is a fail, the second a pass.
+            name = re.search(r'"name":\s*"([^"]+)"', prompt_text)
+            key = hashlib.sha256((name.group(1) if name else "").encode("utf-8")).hexdigest()[:16]
+            marker = log_dir / f"judged-{key}"
+            if not marker.exists():
+                marker.write_text("1", encoding="utf-8")
+                return {
+                    "overall_score": 3,
+                    "issues": ["sounds unlike this person"],
+                    "feedback_for_regeneration": "FAKE-FEEDBACK: answer in this person's own voice.",
+                }
         return {"overall_score": 9, "issues": [], "feedback_for_regeneration": ""}
     if kind == "report":
         return f"# Synthetic findings\n\n{REPORT_MARKER}\n\n" + "Finding. " * 300
@@ -104,6 +120,10 @@ def answer(kind: str, schema: dict | None, prompt_text: str, log_dir: Path | Non
         if not marker.exists():
             marker.write_text("1", encoding="utf-8")
             data["responses"]["reasoning"] = ""  # the validator must refuse this
+    if mode == "invalid-unless-named":
+        valid_names = [n for n in os.environ.get("FAKE_CLI_VALID_NAMES", "").split("|") if n]
+        if not any(name in prompt_text for name in valid_names):
+            data["responses"]["reasoning"] = ""
     return data
 
 

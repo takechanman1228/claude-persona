@@ -18,7 +18,7 @@ compatibility: >-
   seaborn.
 metadata:
   author: Hajime Takeda
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # Persona panels for synthetic customer research
@@ -259,7 +259,9 @@ The run already wrote `report.md`. Read it with `summary.json` and
   or a preference verdict, where the panel agreed and split, what drove
   intent, and verbatims. If it reads as one paragraph per persona, or a
   section is missing or thin, rewrite it using the structures in
-  `references/report-template.md`.
+  `references/report-template.md`. A report that already does this stays as
+  written: a shorter rewrite in your own style loses detail the user may
+  want.
 - **Answer in the conversation, briefly.** Lead with the answer or verdict
   and its strength, give the two or three findings the user can act on, one
   telling quote, and the path to `report.md`. Do not paste the whole report.

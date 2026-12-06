@@ -6,16 +6,24 @@ panel that the skill's own quality gate would reject.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 VALIDATE_PANEL = REPO / "skills" / "persona" / "scripts" / "validate_panel.py"
+ANALYZE = REPO / "skills" / "persona" / "scripts" / "analyze_results.py"
+ANALYSIS_DEPS = all(
+    importlib.util.find_spec(name) for name in ("pandas", "matplotlib", "seaborn")
+)
 
 
 def load(path: Path):
@@ -52,6 +60,11 @@ def result_dirs() -> list[Path]:
 def panel_names(panel_dir: Path) -> set[str]:
     manifest = load(panel_dir / "manifest.json")
     return {load(panel_dir / name)["persona"]["name"] for name in manifest["persona_files"]}
+
+
+def survey_type_of(results_dir: Path) -> str:
+    """`demo/<name>/ask/results` or `demo/<name>/[fable/]concept-test/results`."""
+    return results_dir.parent.name
 
 
 def panel_for(results_dir: Path) -> Path:
@@ -102,9 +115,8 @@ class PublishedResultsTests(unittest.TestCase):
             with self.subTest(results=str(results_dir.relative_to(REPO))):
                 results = load(results_dir / "results.json")
                 summary = load(results_dir / "summary.json")
-                if "total_respondents" in summary:
-                    self.assertEqual(summary["total_respondents"], len(results))
-                if "overall_preference" in summary:
+                self.assertEqual(summary["total_respondents"], len(results))
+                if survey_type_of(results_dir) == "concept-test":
                     recount = Counter(entry["responses"]["preferred_option"] for entry in results)
                     self.assertEqual(summary["overall_preference"], dict(recount))
 
@@ -125,6 +137,37 @@ class PublishedResultsTests(unittest.TestCase):
                     likelihood = responses.get("purchase_likelihood")
                     if likelihood is not None:
                         self.assertTrue(1 <= likelihood <= 5, entry["name"])
+
+
+@unittest.skipUnless(ANALYSIS_DEPS, "analysis dependencies are not installed")
+class AnalysisOfPublishedResultsTests(unittest.TestCase):
+    """The analysis step, run as a command on a copy of each published result.
+
+    No agent CLI is involved, so this also runs on Windows, where it is the
+    check that non-ASCII results (the Japanese and French demos) survive.
+    """
+
+    def test_analysis_reproduces_each_published_summary(self):
+        for results_dir in result_dirs():
+            with self.subTest(results=str(results_dir.relative_to(REPO))):
+                with tempfile.TemporaryDirectory() as tmp:
+                    shutil.copy(results_dir / "results.json", tmp)
+                    proc = subprocess.run(
+                        [sys.executable, str(ANALYZE), "--input", str(Path(tmp) / "results.json"),
+                         "--survey-type", survey_type_of(results_dir), "--report-backend", "python"],
+                        capture_output=True, text=True, encoding="utf-8", timeout=180,
+                        env={**os.environ, "MPLBACKEND": "Agg"},
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
+                    fresh = load(Path(tmp) / "summary.json")
+                    published = load(results_dir / "summary.json")
+                    self.assertEqual(fresh["total_respondents"], published["total_respondents"])
+                    if "overall_preference" in published:
+                        self.assertEqual(fresh["overall_preference"], published["overall_preference"])
+                    report = (Path(tmp) / "report.md").read_text(encoding="utf-8")
+                    self.assertGreater(len(report), 500)
+                    first_name = load(results_dir / "results.json")[0]["name"].split()[0]
+                    self.assertIn(first_name, report)
 
 
 if __name__ == "__main__":

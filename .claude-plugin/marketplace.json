@@ -12,7 +12,7 @@
       "name": "persona-skills",
       "source": "./",
       "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
-      "version": "0.3.0"
+      "version": "0.3.1"
     }
   ]
 }

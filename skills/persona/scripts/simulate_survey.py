@@ -41,6 +41,7 @@ from llm_backends import (
     resolve_model,
     resolve_report_backend,
     run_json_completion_async,
+    use_utf8_output,
 )
 
 # ─── Paths ────────────────────────────────────────────────────────────────────
@@ -78,7 +79,7 @@ CONCEPT_OPTION_PATTERN = re.compile(
 
 def load_config(path: Path) -> dict:
     """Load and validate survey config JSON."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         config = json.load(f)
 
     required = ["survey_type", "panel_dir", "variables"]
@@ -193,7 +194,7 @@ def load_personas(panel_dir: Path) -> list[dict]:
             f"Build a panel first, or check your panel_dir path."
         )
 
-    with open(manifest_path) as f:
+    with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
 
     personas = []
@@ -202,7 +203,7 @@ def load_personas(panel_dir: Path) -> list[dict]:
         if not persona_path.exists():
             print(f"WARNING: Persona file not found: {persona_path}", file=sys.stderr)
             continue
-        with open(persona_path) as f:
+        with open(persona_path, encoding="utf-8") as f:
             personas.append(json.load(f))
 
     if not personas:
@@ -302,7 +303,7 @@ def load_simulation_prompt() -> str:
     We use a greedy match to capture nested code blocks too.
     """
     path = REFERENCES_DIR / "simulation-prompt.md"
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         content = f.read()
     # Greedy match: capture everything between first ``` and last ```
     match = re.search(r"```\n(.*)\n```", content, re.DOTALL)
@@ -315,7 +316,7 @@ def load_survey_template(survey_type: str) -> str:
     """Load the survey question template."""
     filename = SURVEY_TYPE_MAP[survey_type]
     path = TEMPLATES_DIR / filename
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return f.read()
 
 
@@ -828,7 +829,7 @@ def validate_response(
 def load_adherence_prompt() -> str:
     """Load the adherence-check-prompt.md template."""
     path = REFERENCES_DIR / "adherence-check-prompt.md"
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         content = f.read()
     match = re.search(r"```\n(.*)\n```", content, re.DOTALL)
     if match:
@@ -1345,7 +1346,7 @@ def save_run_artifacts(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     results_path = output_dir / "results.json"
-    with open(results_path, "w") as f:
+    with open(results_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
     print(f"\nSaved results: {results_path}")
 
@@ -1357,7 +1358,7 @@ def save_run_artifacts(
         failure_stage=failure_stage,
     )
     metadata_path = output_dir / "run_metadata.json"
-    with open(metadata_path, "w") as f:
+    with open(metadata_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
     print(f"Saved metadata: {metadata_path}")
 
@@ -1566,7 +1567,9 @@ async def run_simulation(config: dict, dry_run: bool = False) -> list[dict]:
     )
 
     if failure_stage == "insufficient_responses":
-        return results
+        # The partial answers are saved for inspection, but the run failed:
+        # returning nothing makes main() exit non-zero and skip the analysis.
+        return []
 
     if not results:
         print(
@@ -1578,6 +1581,7 @@ async def run_simulation(config: dict, dry_run: bool = False) -> list[dict]:
 
 
 def main():
+    use_utf8_output()
     parser = argparse.ArgumentParser(
         description="Agent-Separated Survey Simulation Engine"
     )

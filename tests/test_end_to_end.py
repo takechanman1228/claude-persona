@@ -41,10 +41,13 @@ def following(argv: list[str], flag: str) -> str | None:
     return argv[argv.index(flag) + 1] if flag in argv[:-1] else None
 
 
-# A shell shim is the simplest way to put a fake `claude` on PATH, and a
-# Windows batch shim cannot carry the multi-line prompts the engine passes as
-# arguments. The Windows jobs still run every other test.
-@unittest.skipIf(os.name == "nt", "needs a POSIX shell shim for the stand-in CLIs")
+# A full run needs a stand-in that receives the multi-line prompts the engine
+# passes as arguments. A POSIX shell shim does; a Windows batch shim cannot,
+# so the full runs are skipped there and Windows gets the dry runs instead.
+FULL_RUN_UNSUPPORTED = os.name == "nt"
+FULL_RUN_REASON = "a Windows batch shim cannot carry multi-line arguments"
+
+
 class EngineTestCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -56,6 +59,11 @@ class EngineTestCase(unittest.TestCase):
         self.bin_dir.mkdir()
         self.log_dir.mkdir()
         for role in ("claude", "codex"):
+            if os.name == "nt":
+                (self.bin_dir / f"{role}.cmd").write_text(
+                    f'@"{sys.executable}" "{FAKE_CLI}" {role} %*\r\n', encoding="utf-8"
+                )
+                continue
             shim = self.bin_dir / role
             shim.write_text(
                 f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLI}" {role} "$@"\n',
@@ -68,7 +76,8 @@ class EngineTestCase(unittest.TestCase):
             for name in manifest["persona_files"]
         ]
 
-    def run_engine(self, config: dict, backend: str, mode: str = "ok", analyze: bool = True):
+    def run_engine(self, config: dict, backend: str, mode: str = "ok", analyze: bool = True,
+                   extra_env: dict | None = None):
         config = {**config, "panel_dir": str(PANEL_DIR), "output_dir": str(self.out_dir)}
         config.pop("backend", None)
         config.pop("model", None)
@@ -80,12 +89,14 @@ class EngineTestCase(unittest.TestCase):
             "FAKE_CLI_LOG": str(self.log_dir),
             "FAKE_CLI_MODE": mode,
             "MPLBACKEND": "Agg",
+            **(extra_env or {}),
         }
         command = [sys.executable, str(ENGINE), "--config", str(config_path), "--backend", backend]
         if analyze:
             command.append("--analyze")
         return subprocess.run(
-            command, cwd=self.tmp, env=env, capture_output=True, text=True, timeout=600,
+            command, cwd=self.tmp, env=env, capture_output=True, text=True,
+            encoding="utf-8", timeout=600,
         )
 
     def calls(self, kind: str | None = None) -> list[dict]:
@@ -154,19 +165,78 @@ class EngineTestCase(unittest.TestCase):
             self.assertIn("--no-session-persistence", argv)
 
     def assert_codex_calls_are_isolated(self):
-        overrides = load_llm_backends().CODEX_NO_TOOLS_OVERRIDES
+        # The engine's own list, plus the ones that matter most written out
+        # here, so that emptying the list in the engine cannot pass.
+        overrides = set(load_llm_backends().CODEX_NO_TOOLS_OVERRIDES) | {
+            "features.shell_tool=false",
+            "features.apps=false",
+            "features.plugins=false",
+            "features.multi_agent=false",
+            'web_search="disabled"',
+            "mcp_servers={}",
+        }
         for call in self.calls():
             argv = call["argv"]
             self.assertEqual(following(argv, "-s"), "read-only")
             self.assertEqual(following(argv, "-a"), "never")
             self.assertIn("--ephemeral", argv)
             self.assertIn("--ignore-user-config", argv, f"{call['kind']} call loads user config")
-            for override in overrides:
-                self.assertIn(override, argv, f"{call['kind']} call is missing {override}")
+            passed = {argv[i + 1] for i, arg in enumerate(argv[:-1]) if arg == "-c"}
+            self.assertFalse(overrides - passed, f"{call['kind']} call is missing overrides")
             self.assertEqual(call["cwd_entries"], [], "a codex call ran in a non-empty directory")
 
 
 
+class DryRunTests(EngineTestCase):
+    """Runs on every platform, Windows included."""
+
+    def test_every_published_config_builds_its_prompts(self):
+        """A dry run of each shipped config: the panel loads and the prompt is built."""
+        configs = sorted((REPO / "configs").glob("*.json")) + sorted(
+            (REPO / "demo").glob("**/config.json")
+        )
+        self.assertGreaterEqual(len(configs), 8)
+        env = {**os.environ, "PATH": f"{self.bin_dir}{os.pathsep}{os.environ['PATH']}",
+               "FAKE_CLI_LOG": str(self.log_dir)}
+        for config in configs:
+            with self.subTest(config=str(config.relative_to(REPO))):
+                proc = subprocess.run(
+                    [sys.executable, str(ENGINE), "--config", str(config), "--dry-run"],
+                    cwd=REPO, env=env, capture_output=True, text=True,
+                    encoding="utf-8", timeout=120,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
+                self.assertNotIn("{{", proc.stdout, "a template placeholder was left unfilled")
+                first_persona = json.loads(config.read_text(encoding="utf-8"))["panel_dir"]
+                manifest = json.loads(
+                    (REPO / first_persona / "manifest.json").read_text(encoding="utf-8")
+                )
+                names = [
+                    json.loads((REPO / first_persona / f).read_text(encoding="utf-8"))["persona"]["name"]
+                    for f in manifest["persona_files"]
+                ]
+                self.assertTrue(
+                    any(name in proc.stdout for name in names),
+                    "the previewed prompt names no persona from the panel",
+                )
+        self.assertEqual(self.calls("persona"), [], "a dry run called the model")
+
+    def test_non_ascii_panel_works_without_a_utf8_locale(self):
+        """Non-ASCII persona files and output under the C locale, as on a bare server."""
+        env = {**os.environ, "PATH": f"{self.bin_dir}{os.pathsep}{os.environ['PATH']}",
+               "LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+        env.pop("PYTHONIOENCODING", None)
+        config = REPO / "demo" / "japan-meeting-ai" / "concept-test" / "config.json"
+        proc = subprocess.run(
+            [sys.executable, str(ENGINE), "--config", str(config), "--dry-run"],
+            cwd=REPO, env=env, capture_output=True, timeout=120,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace")[-1500:])
+        # The heading carries an em dash: it must arrive as UTF-8, not mangled.
+        self.assertIn("DRY RUN — Prompt for", proc.stdout.decode("utf-8"))
+
+
+@unittest.skipIf(FULL_RUN_UNSUPPORTED, FULL_RUN_REASON)
 class SimulationOnlyTests(EngineTestCase):
     """The simulation needs nothing beyond the standard library."""
 
@@ -181,6 +251,7 @@ class SimulationOnlyTests(EngineTestCase):
         self.assertEqual(self.calls("report"), [])
 
 
+@unittest.skipIf(FULL_RUN_UNSUPPORTED, FULL_RUN_REASON)
 @unittest.skipUnless(ANALYSIS_DEPS, "analysis dependencies are not installed")
 class EndToEndTests(EngineTestCase):
     def test_concept_test_on_claude(self):
@@ -207,24 +278,6 @@ class EndToEndTests(EngineTestCase):
         self.assert_complete_run(proc, "ask")
         self.assert_codex_calls_are_isolated()
 
-    def test_every_published_config_builds_its_prompts(self):
-        """A dry run of each shipped config: the panel loads and the prompt is built."""
-        configs = sorted((REPO / "configs").glob("*.json")) + sorted(
-            (REPO / "demo").glob("**/config.json")
-        )
-        self.assertGreaterEqual(len(configs), 8)
-        env = {**os.environ, "PATH": f"{self.bin_dir}{os.pathsep}{os.environ['PATH']}",
-               "FAKE_CLI_LOG": str(self.log_dir)}
-        for config in configs:
-            with self.subTest(config=str(config.relative_to(REPO))):
-                proc = subprocess.run(
-                    [sys.executable, str(ENGINE), "--config", str(config), "--dry-run"],
-                    cwd=REPO, env=env, capture_output=True, text=True, timeout=120,
-                )
-                self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
-                self.assertNotIn("{{", proc.stdout, "a template placeholder was left unfilled")
-        self.assertEqual(self.calls(), [], "a dry run called the model")
-
     def test_failed_preflight_stops_before_any_persona_is_asked(self):
         proc = self.run_engine(self.concept_config(), "claude-cli", mode="preflight-fail")
         self.assertNotEqual(proc.returncode, 0)
@@ -243,6 +296,37 @@ class EndToEndTests(EngineTestCase):
         metadata = self.read_output("run_metadata.json")
         self.assertEqual({p["attempts"] for p in metadata["per_persona"]}, {2})
         self.assertEqual(len(self.calls("persona")), 2 * len(self.persona_names))
+
+    def test_answer_that_fails_the_persona_check_is_regenerated(self):
+        proc = self.run_engine(self.concept_config(), "claude-cli", mode="adherence-fail-once")
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
+        count = len(self.persona_names)
+        checks = self.read_output("run_metadata.json")["adherence_checks"]
+        self.assertEqual(checks["retried"], count)
+        self.assertEqual(checks["passed_first_try"], 0)
+        self.assertEqual(checks["passed_after_retry"], count)
+        self.assertEqual(len(self.calls("adherence")), 2 * count)
+        persona_calls = self.calls("persona")
+        self.assertEqual(len(persona_calls), 2 * count)
+        with_feedback = [c for c in persona_calls if "FAKE-FEEDBACK" in " ".join(c["argv"]) + c["stdin"]]
+        self.assertEqual(len(with_feedback), count, "the judge's feedback did not reach the retry")
+        self.assertEqual(len(self.read_output("results.json")), count)
+
+    def test_run_fails_when_most_personas_never_answer_validly(self):
+        valid = self.persona_names[:3]
+        config = {**self.concept_config(), "max_concurrency": len(self.persona_names)}
+        proc = self.run_engine(
+            config, "claude-cli", mode="invalid-unless-named",
+            extra_env={"FAKE_CLI_VALID_NAMES": "|".join(valid)},
+        )
+        self.assertNotEqual(proc.returncode, 0, "a run with 3 of 15 answers reported success")
+        metadata = self.read_output("run_metadata.json")
+        self.assertEqual(metadata["failure_stage"], "insufficient_responses")
+        self.assertEqual(
+            sorted(r["name"] for r in self.read_output("results.json")), sorted(valid)
+        )
+        self.assertFalse((self.out_dir / "report.md").exists(), "analysis ran on a failed run")
+        self.assertEqual(self.calls("report"), [])
 
 
 if __name__ == "__main__":

@@ -645,6 +645,11 @@ def _print_summary(result):
 
 
 def main():
+    # A host agent reads this through a pipe, which on Windows is not UTF-8
+    # by default and cannot print non-Latin persona names.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(
         description="Panel-Level Quality Assurance for Persona Panels"
     )

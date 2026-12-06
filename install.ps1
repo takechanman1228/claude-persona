@@ -15,8 +15,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$Version = "0.3.0"
-$RepoUrl = "https://github.com/takechanman1228/claude-persona"
+$Version = "0.3.1"
+$RepoUrl = if ($env:PERSONA_SKILLS_REPO) { $env:PERSONA_SKILLS_REPO } else { "https://github.com/takechanman1228/claude-persona" }
 $ClaudeDir = Join-Path $env:USERPROFILE ".claude\skills\persona"
 $CodexDir = Join-Path $env:USERPROFILE ".agents\skills\persona"
 $ScriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $null }
@@ -55,7 +55,17 @@ if ($ScriptDir -and (Test-Path (Join-Path $ScriptDir "skills\persona\SKILL.md"))
     $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "persona-skills-install"
     if (Test-Path $TempDir) { Remove-Item -Recurse -Force $TempDir }
     Write-Host "[..] Downloading $RepoUrl"
-    git clone --depth 1 $RepoUrl $TempDir 2>$null
+    # git and pip report progress on stderr. Under Windows PowerShell 5.1,
+    # redirecting that stream while $ErrorActionPreference is "Stop" turns
+    # the first line into a terminating error, so relax it around the call.
+    $ErrorActionPreference = "Continue"
+    git clone --quiet --depth 1 $RepoUrl $TempDir 2>$null
+    $CloneExit = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
+    if ($CloneExit -ne 0) {
+        Write-Host "Error: could not download $RepoUrl" -ForegroundColor Red
+        exit 1
+    }
     $Src = Join-Path $TempDir "skills\persona"
     Write-Host "[ok] Downloaded repository"
 }
@@ -72,8 +82,11 @@ foreach ($Target in $Targets) {
 
 $Requirements = Join-Path $Targets[0] "requirements.txt"
 Write-Host "[..] Installing Python dependencies for analysis (best effort)"
+$ErrorActionPreference = "Continue"
 & $PythonCmd -m pip install --user -r $Requirements 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) {
+$PipExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($PipExit -eq 0) {
     Write-Host "[ok] Python dependencies installed"
 } else {
     Write-Host "[warn] Could not install Python dependencies automatically." -ForegroundColor Yellow
@@ -91,3 +104,6 @@ Write-Host ""
 Write-Host "Next: restart your agent, then ask it something like"
 Write-Host '  "Build a panel of running shoe shoppers and test these three concepts"'
 Write-Host 'or call the skill directly: /persona (Claude Code) or $persona (Codex).'
+
+# A failed best-effort pip install must not be reported as a failed install.
+$global:LASTEXITCODE = 0

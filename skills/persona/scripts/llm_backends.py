@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -307,6 +308,8 @@ def detect_codex_capabilities(help_text: str | None = None) -> dict[str, bool]:
                 ["codex", "exec", "--help"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
             )
             detected = proc.stdout or ""
@@ -347,6 +350,8 @@ def detect_claude_capabilities(help_text: str | None = None) -> dict[str, bool]:
                 ["claude", "--help"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
             )
             detected = proc.stdout or ""
@@ -538,6 +543,10 @@ def _communicate_sync(
             input=stdin_text,
             capture_output=True,
             text=True,
+            # The CLIs read and write UTF-8 whatever the locale says; on
+            # Windows the locale default would garble non-ASCII prompts.
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_s,
             cwd=str(cwd) if cwd else None,
         )
@@ -545,6 +554,18 @@ def _communicate_sync(
         raise TimeoutError(f"Command timed out after {timeout_s}s: {' '.join(cmd[:4])}") from error
 
     return proc.returncode, proc.stdout, proc.stderr
+
+
+def use_utf8_output() -> None:
+    """Make stdout and stderr UTF-8 regardless of the locale.
+
+    A host agent captures this output through a pipe. On Windows a pipe
+    defaults to the legacy code page, where printing a Japanese prompt or
+    persona name raises UnicodeEncodeError.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _toml_string(value: str) -> str:
