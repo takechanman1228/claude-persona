@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -404,12 +405,15 @@ class BuildCodexCommandTests(unittest.TestCase):
         self.assertNotIn("--ignore-user-config", cmd)
         self.assertNotIn("--json", cmd)
         self.assertEqual(cmd[:5], ["codex", "-a", "never", "-s", "read-only"])
-        self.assertEqual(cmd[-3:], ["-o", "/tmp/out.json", "-"])
+        self.assertEqual(cmd[-3:], ["-o", str(Path("/tmp/out.json")), "-"])
 
     def test_instructions_file_is_passed_as_toml_string(self):
-        cmd = self.build(instructions_path=Path("/tmp/dir with space/instructions.md"))
+        instructions_path = Path("/tmp/dir with space/instructions.md")
+        cmd = self.build(instructions_path=instructions_path)
+        # Written with the platform's own separators; on Windows those are
+        # backslashes, which the TOML string has to escape.
         self.assertIn(
-            'model_instructions_file="/tmp/dir with space/instructions.md"', cmd
+            f"model_instructions_file={json.dumps(str(instructions_path))}", cmd
         )
 
     def test_schema_model_and_effort_are_forwarded(self):
@@ -419,7 +423,7 @@ class BuildCodexCommandTests(unittest.TestCase):
             effort="low",
         )
         self.assertEqual(cmd[cmd.index("-m") + 1], "gpt-6.2-sol")
-        self.assertEqual(cmd[cmd.index("--output-schema") + 1], "/tmp/schema.json")
+        self.assertEqual(cmd[cmd.index("--output-schema") + 1], str(Path("/tmp/schema.json")))
         self.assertIn('model_reasoning_effort="low"', cmd)
 
     def test_effort_levels_codex_does_not_know_are_skipped(self):
