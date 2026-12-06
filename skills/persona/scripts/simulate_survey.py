@@ -687,8 +687,14 @@ def validate_response(
 
         # Optional, but when present it feeds the reported average, so a
         # value off the 1-5 scale must not get through the text fallback.
+        # A quoted number ("4") is let through: the analysis reads it as 4.
         likelihood = responses.get("purchase_likelihood")
         if likelihood is not None:
+            if isinstance(likelihood, str):
+                try:
+                    likelihood = float(likelihood.strip())
+                except ValueError:
+                    likelihood = None
             if not _is_number(likelihood) or not 1 <= likelihood <= 5:
                 issues.append("Invalid 'purchase_likelihood' in responses")
     elif survey_type == "brand-map":

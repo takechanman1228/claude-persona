@@ -390,6 +390,7 @@ class BuildCodexCommandTests(unittest.TestCase):
             "agents.enabled=false",
             "features.code_mode_host=false",
             'web_search="disabled"',
+            "mcp_servers={}",
         ):
             self.assertIn(override, llm_backends.CODEX_NO_TOOLS_OVERRIDES)
 

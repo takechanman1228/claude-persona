@@ -223,6 +223,12 @@ agent it is running under, or failing that whichever of `claude` and `codex`
 is installed. `--dry-run` prints the first persona's prompt without calling a
 model.
 
+The engine starts that CLI as a subprocess, and each call needs the network
+and the CLI's own sign-in. A host that sandboxes commands (Codex does by
+default) will block it: ask for permission to run the command outside the
+sandbox. Do not switch to the other backend to get around a block without
+telling the user, because a different model family would then be answering.
+
 Model choice, cost caps, effort, fallback models, and the flags that switch
 off isolation or structured output are in `references/command-details.md`.
 Leave them at their defaults unless the user asks, or the panel is large

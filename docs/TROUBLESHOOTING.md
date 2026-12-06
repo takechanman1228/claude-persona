@@ -31,6 +31,14 @@ python3 -m pip install --user pandas matplotlib seaborn
 `report.md` generation is tied to the analysis pipeline, so missing Python
 dependencies usually block the full end-to-end flow.
 
+## On Codex the run fails with `Operation not permitted`
+
+Codex runs commands in a sandbox by default, and the engine's persona calls
+(`codex exec` or `claude -p` subprocesses) cannot start or reach the network
+from inside it. When Codex asks to run the command outside the sandbox,
+approve it, or start Codex with full access for the session. The simulation
+itself only reads the panel and writes to the run directory.
+
 ## `failure_stage: "preflight"` in `run_metadata.json`
 
 The backend was not reachable before persona fan-out began.

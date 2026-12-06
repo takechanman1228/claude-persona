@@ -39,9 +39,10 @@ instead of a slash command.
   report calls run with `--ignore-user-config`, without `AGENTS.md` or the
   skills list, in an empty working directory, and with Codex's coding-agent
   base prompt replaced by a neutral one. `--no-isolation` /
-  `"isolation": false` turns the context part off. Every tool stays off
-  either way (`CODEX_NO_TOOLS_OVERRIDES`): shell, web search, image viewing,
-  connected apps, plugins, and sub-agents.
+  `"isolation": false` turns the context part off. Tools stay off either
+  way (`CODEX_NO_TOOLS_OVERRIDES`): shell, web search, image viewing,
+  connected apps, plugins, sub-agents, and MCP servers from the user's
+  config.
 - A plugin icon (`skills/persona/assets/icon.svg` / `.png`), referenced from
   the Claude Code and Codex manifests and the skill's `agents/openai.yaml`.
 - `validate_panel.py` accepts the `"teens"` and `"60s+"` age buckets that the

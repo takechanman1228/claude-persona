@@ -224,6 +224,9 @@ CODEX_NO_TOOLS_OVERRIDES = (
     "features.tool_suggest=false",
     "features.sleep_tool=false",
     'web_search="disabled"',
+    # MCP servers from the user's config are registered separately from apps
+    # and plugins, and --no-isolation keeps that config loaded.
+    "mcp_servers={}",
 )
 
 

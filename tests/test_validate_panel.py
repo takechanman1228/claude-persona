@@ -427,7 +427,9 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(vp._slot_age_range("30s"), (30, 39))
         self.assertEqual(vp._slot_age_range("teens"), (13, 19))
         self.assertEqual(vp._slot_age_range("60s+"), (60, None))
-        self.assertIsNone(vp._slot_age_range("middle-aged"))
+        self.assertEqual(vp._slot_age_range(" 20S "), (20, 29))
+        for unreadable in ("middle-aged", "30ss+++", "\u00b20s", "", None, 30):
+            self.assertIsNone(vp._slot_age_range(unreadable), unreadable)
 
     def test_slot_adherence_accepts_teens_and_open_ended_buckets(self):
         personas = [

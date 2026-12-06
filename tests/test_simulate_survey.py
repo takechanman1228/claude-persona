@@ -30,7 +30,7 @@ class ValidateResponseTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_rejects_purchase_likelihood_off_the_scale(self):
-        for value in (0, 6, "4", True):
+        for value in (0, 6, "6", "four", True):
             issues = simulate_survey.validate_response(
                 {
                     "responses": {
@@ -47,7 +47,7 @@ class ValidateResponseTests(unittest.TestCase):
             )
 
     def test_accepts_purchase_likelihood_on_the_scale(self):
-        for value in (1, 3, 5):
+        for value in (1, 3, 5, 4.0, "4", "4.0"):
             issues = simulate_survey.validate_response(
                 {
                     "responses": {

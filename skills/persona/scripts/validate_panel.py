@@ -14,6 +14,7 @@ Usage:
 import argparse
 import json
 import math
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -128,12 +129,11 @@ def _slot_age_range(bucket):
     text = str(bucket).strip().lower()
     if text == "teens":
         return (13, 19)
-    open_ended = text.endswith("+")
-    digits = text.rstrip("+").rstrip("s")
-    if not digits.isdigit():
+    match = re.fullmatch(r"([0-9]{1,3})s(\+?)", text)
+    if not match:
         return None
-    start = int(digits)
-    return (start, None if open_ended else start + 9)
+    start = int(match.group(1))
+    return (start, None if match.group(2) else start + 9)
 
 
 def _get_big_five(persona):
