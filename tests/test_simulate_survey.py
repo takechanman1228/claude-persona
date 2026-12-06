@@ -29,6 +29,38 @@ class ValidateResponseTests(unittest.TestCase):
         )
         self.assertEqual(issues, [])
 
+    def test_rejects_purchase_likelihood_off_the_scale(self):
+        for value in (0, 6, "4", True):
+            issues = simulate_survey.validate_response(
+                {
+                    "responses": {
+                        "preferred_option": "A",
+                        "reasoning": "This fits my routine better.",
+                        "purchase_likelihood": value,
+                    }
+                },
+                "concept-test",
+                allowed_options={"A", "B", "C"},
+            )
+            self.assertEqual(
+                issues, ["Invalid 'purchase_likelihood' in responses"], value
+            )
+
+    def test_accepts_purchase_likelihood_on_the_scale(self):
+        for value in (1, 3, 5):
+            issues = simulate_survey.validate_response(
+                {
+                    "responses": {
+                        "preferred_option": "A",
+                        "reasoning": "This fits my routine better.",
+                        "purchase_likelihood": value,
+                    }
+                },
+                "concept-test",
+                allowed_options={"A", "B", "C"},
+            )
+            self.assertEqual(issues, [], value)
+
     def test_rejects_top_level_only_concept_response(self):
         issues = simulate_survey.validate_response(
             {

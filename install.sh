@@ -13,7 +13,13 @@ main() {
     REPO_URL="https://github.com/takechanman1228/claude-persona"
     CLAUDE_DIR="${HOME}/.claude/skills/persona"
     CODEX_DIR="${HOME}/.agents/skills/persona"
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
+    # Set only when this file is run from disk. Piped through `curl | bash`
+    # there is no script file, and the current directory must not be mistaken
+    # for a local checkout.
+    SCRIPT_DIR=""
+    if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+        SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    fi
 
     local targets=()
     case "${1:-}" in
@@ -38,7 +44,7 @@ main() {
         exit 1
     }
 
-    if [ -f "${SCRIPT_DIR}/skills/persona/SKILL.md" ]; then
+    if [ -n "${SCRIPT_DIR}" ] && [ -f "${SCRIPT_DIR}/skills/persona/SKILL.md" ]; then
         SRC="${SCRIPT_DIR}/skills/persona"
         echo "[ok] Installing from local source"
     else

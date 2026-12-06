@@ -684,6 +684,13 @@ def validate_response(
         if "reasoning" in responses:
             if not isinstance(reasoning, str) or not reasoning.strip():
                 issues.append("Invalid 'reasoning' in responses")
+
+        # Optional, but when present it feeds the reported average, so a
+        # value off the 1-5 scale must not get through the text fallback.
+        likelihood = responses.get("purchase_likelihood")
+        if likelihood is not None:
+            if not _is_number(likelihood) or not 1 <= likelihood <= 5:
+                issues.append("Invalid 'purchase_likelihood' in responses")
     elif survey_type == "brand-map":
         awareness = responses.get("unaided_awareness")
         if "unaided_awareness" in responses and not _is_string_list(awareness, max_items=3):

@@ -106,8 +106,9 @@ What isolation does on each backend:
   hooks, or skills from the user's environment, and no tools.
 - **Codex** (`codex exec`, read-only sandbox): the user's `config.toml`,
   `AGENTS.md`, and skills list are left out, the call runs in an empty
-  directory, the shell and web search tools are off, and Codex's coding-agent
-  base prompt is replaced with a neutral one.
+  directory, and Codex's coding-agent base prompt is replaced with a neutral
+  one. Every tool is switched off whether or not isolation is on: shell, web
+  search, image viewing, connected apps, plugins, and sub-agents.
 
 Flags introduced by newer CLI versions are only used when the installed CLI
 advertises them, so older versions keep working with fewer guarantees.

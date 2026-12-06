@@ -204,6 +204,28 @@ CODEX_BASE_INSTRUCTIONS = (
 
 CODEX_EFFORT_VALUES = ("low", "medium", "high")
 
+# Config overrides that leave a `codex exec` call with nothing it can act
+# through: the counterpart of `claude --tools ""`. Turning off the shell alone
+# is not enough. Checked against Codex CLI 0.173.0, where a call with only the
+# shell and web search disabled could still open local images, reach the
+# account's connected apps through MCP, and spawn sub-agents.
+CODEX_NO_TOOLS_OVERRIDES = (
+    "features.shell_tool=false",
+    "features.view_image=false",
+    "features.apps=false",
+    "features.plugins=false",
+    "features.code_mode_host=false",
+    "features.multi_agent=false",
+    "agents.enabled=false",
+    "features.browser_use=false",
+    "features.computer_use=false",
+    "features.image_generation=false",
+    "features.goals=false",
+    "features.tool_suggest=false",
+    "features.sleep_tool=false",
+    'web_search="disabled"',
+)
+
 
 def to_strict_schema(schema: object) -> dict | None:
     """Convert a JSON schema to the closed form Codex structured output needs.
@@ -456,13 +478,8 @@ def preview_command(
                 "  -c project_doc_max_bytes=0 \\",
             ]
         )
-    lines.extend(
-        [
-            "  -c features.shell_tool=false \\",
-            "  -c 'web_search=\"disabled\"' \\",
-            "  -c 'model_instructions_file=\"/tmp/instructions.md\"' \\",
-        ]
-    )
+    lines.extend(f"  -c '{override}' \\" for override in CODEX_NO_TOOLS_OVERRIDES)
+    lines.append("  -c 'model_instructions_file=\"/tmp/instructions.md\"' \\")
     if effort in CODEX_EFFORT_VALUES:
         lines.append(f"  -c 'model_reasoning_effort=\"{effort}\"' \\")
     if caps.get("--json"):
@@ -528,8 +545,12 @@ def _communicate_sync(
 
 
 def _toml_string(value: str) -> str:
-    """Quote a value as a TOML basic string for a `codex -c key=value` override."""
-    return json.dumps(value)
+    """Quote a value as a TOML basic string for a `codex -c key=value` override.
+
+    Non-ASCII characters are kept as they are: JSON's surrogate-pair escapes
+    for characters outside the BMP are not valid TOML.
+    """
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _build_codex_exec_command(
@@ -559,9 +580,8 @@ def _build_codex_exec_command(
             cmd.append("--ignore-user-config")
         cmd.extend(["-c", "skills.include_instructions=false"])
         cmd.extend(["-c", "project_doc_max_bytes=0"])
-    # No tools: the counterpart of `claude --tools ""`.
-    cmd.extend(["-c", "features.shell_tool=false"])
-    cmd.extend(["-c", f"web_search={_toml_string('disabled')}"])
+    for override in CODEX_NO_TOOLS_OVERRIDES:
+        cmd.extend(["-c", override])
     if instructions_path is not None:
         cmd.extend(
             ["-c", f"model_instructions_file={_toml_string(str(instructions_path))}"]

@@ -37,9 +37,11 @@ instead of a slash command.
   back to text extraction plus validation.
 - **Context isolation on Codex**, matching `claude --safe-mode`: persona and
   report calls run with `--ignore-user-config`, without `AGENTS.md` or the
-  skills list, in an empty working directory, with the shell and web search
-  tools off, and with Codex's coding-agent base prompt replaced by a neutral
-  one. `--no-isolation` / `"isolation": false` turns the context part off.
+  skills list, in an empty working directory, and with Codex's coding-agent
+  base prompt replaced by a neutral one. `--no-isolation` /
+  `"isolation": false` turns the context part off. Every tool stays off
+  either way (`CODEX_NO_TOOLS_OVERRIDES`): shell, web search, image viewing,
+  connected apps, plugins, and sub-agents.
 - **Token usage on Codex** is read from `codex exec --json` events and
   recorded in `run_metadata.json`. Codex does not report cost or serving
   model ids, so those stay empty.

@@ -379,8 +379,24 @@ class BuildCodexCommandTests(unittest.TestCase):
     def test_tools_are_disabled_regardless_of_isolation(self):
         for isolation in (True, False):
             cmd = self.build(isolation=isolation)
-            self.assertIn("features.shell_tool=false", cmd)
-            self.assertIn('web_search="disabled"', cmd)
+            for override in llm_backends.CODEX_NO_TOOLS_OVERRIDES:
+                self.assertEqual(cmd[cmd.index(override) - 1], "-c")
+
+    def test_no_tools_covers_more_than_the_shell(self):
+        # Each of these stayed reachable when only the shell was disabled.
+        for override in (
+            "features.view_image=false",
+            "features.apps=false",
+            "agents.enabled=false",
+            "features.code_mode_host=false",
+            'web_search="disabled"',
+        ):
+            self.assertIn(override, llm_backends.CODEX_NO_TOOLS_OVERRIDES)
+
+    def test_toml_string_keeps_non_ascii_paths_valid(self):
+        quoted = llm_backends._toml_string('/tmp/日本語 \U0001F600/a"b')
+        self.assertEqual(quoted, '"/tmp/日本語 \U0001F600/a\\"b"')
+        self.assertNotIn("\\ud83d", quoted)
 
     def test_new_flags_are_dropped_on_older_cli(self):
         cmd = self.build(capabilities=CODEX_NO_CAPS)
