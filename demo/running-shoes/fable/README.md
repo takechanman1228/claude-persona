@@ -59,7 +59,7 @@ $2.88 API-equivalent, 82 s wall clock.
 ## Reproduce
 
 ```bash
-python scripts/simulate_survey.py --config demo/running-shoes/fable/concept-test/config.json --analyze
+python skills/persona/scripts/simulate_survey.py --config demo/running-shoes/fable/concept-test/config.json --analyze
 ```
 
 (Requires the `fable` model alias — Claude CLI 2.1.170+. Costs ~3–3.5x a

@@ -1,8 +1,19 @@
-# claude-persona uninstaller (Windows PowerShell)
+# persona-skills uninstaller (Windows PowerShell)
+# Removes the `persona` skill installed by install.ps1.
 
-$SkillDir = Join-Path $env:USERPROFILE ".claude\skills\persona"
+$Targets = @(
+    (Join-Path $env:USERPROFILE ".claude\skills\persona"),
+    (Join-Path $env:USERPROFILE ".agents\skills\persona")
+)
+$Found = @($Targets | Where-Object { Test-Path $_ })
 
-Write-Host "This will remove claude-persona from $SkillDir"
+if ($Found.Count -eq 0) {
+    Write-Host "The persona skill is not installed in ~\.claude\skills or ~\.agents\skills."
+    exit 0
+}
+
+Write-Host "This will remove:"
+$Found | ForEach-Object { Write-Host "  $_" }
 $confirm = Read-Host "Continue? [y/N]"
 
 if ($confirm -ne "y" -and $confirm -ne "Y") {
@@ -10,9 +21,5 @@ if ($confirm -ne "y" -and $confirm -ne "Y") {
     exit 0
 }
 
-if (Test-Path $SkillDir) {
-    Remove-Item -Recurse -Force $SkillDir
-    Write-Host "[ok] claude-persona removed. Restart Claude Code to complete removal."
-} else {
-    Write-Host "[warn] claude-persona is not installed at $SkillDir"
-}
+$Found | ForEach-Object { Remove-Item -Recurse -Force $_ }
+Write-Host "[ok] Removed. Restart your agent to complete removal."

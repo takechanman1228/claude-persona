@@ -22,3 +22,9 @@ demo/running-shoes/_archive/
 .vscode/
 .idea/
 *.swp
+
+# Eval run output
+evals/results/
+
+# Local verification runs, never published
+experiments/

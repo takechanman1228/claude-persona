@@ -3,15 +3,16 @@
   "owner": {
     "name": "takechanman1228"
   },
-  "metadata": {
-    "description": "Build persona panels and pressure-test product concepts with Claude Code"
+  "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
+  "renames": {
+    "claude-persona": "persona-skills"
   },
   "plugins": [
     {
-      "name": "claude-persona",
+      "name": "persona-skills",
       "source": "./",
-      "description": "Build a market-specific persona panel and pressure-test concepts before fieldwork. Inspired by TinyTroupe.",
-      "version": "0.2.0"
+      "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
+      "version": "0.3.0"
     }
   ]
 }

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>A panel of three customers giving their verdict</title>
+  <rect width="1024" height="1024" rx="228" fill="#111111"/>
+  <g transform="translate(0 22)">
+    <path fill="#FFBE96" d="
+      M369 146h286a65 65 0 0 1 65 65v123a65 65 0 0 1-65 65h-91
+      l-52 51-52-51h-91a65 65 0 0 1-65-65V211a65 65 0 0 1 65-65z"/>
+    <path fill="none" stroke="#111111" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" d="m448 276 44 44 86-92"/>
+    <g fill="#E8632B">
+      <circle cx="263" cy="611" r="61"/>
+      <circle cx="512" cy="560" r="74"/>
+      <circle cx="761" cy="611" r="61"/>
+      <path d="M164 811v-6a99 99 0 0 1 198 0v6a20 20 0 0 1-20 20H184a20 20 0 0 1-20-20z"/>
+      <path d="M402 811v-27a110 110 0 0 1 220 0v27a20 20 0 0 1-20 20H422a20 20 0 0 1-20-20z"/>
+      <path d="M662 811v-6a99 99 0 0 1 198 0v6a20 20 0 0 1-20 20H682a20 20 0 0 1-20-20z"/>
+    </g>
+  </g>
+</svg>

@@ -2,21 +2,24 @@
 
 # claude-persona
 
-[![Claude Code Skill](https://img.shields.io/badge/Claude%20Code-Skill-blue)](https://claude.ai/claude-code)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](requirements.txt)
+[![Agent Skill](https://img.shields.io/badge/Agent%20Skills-compatible-blue)](https://agentskills.io)
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-blue)](docs/INSTALLATION.md#claude-code)
+[![Codex](https://img.shields.io/badge/Codex-plugin-blue)](docs/INSTALLATION.md#codex)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](skills/persona/requirements.txt)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Claude Code skill inspired by
-[TinyTroupe](https://github.com/microsoft/TinyTroupe). It generates diverse
-AI persona panels, runs agent-separated concept interviews, and delivers
-structured research reports in one flow.
+Agent skills for synthetic customer research, persona simulation, and
+concept testing, inspired by
+[TinyTroupe](https://github.com/microsoft/TinyTroupe). The `persona` skill
+generates a diverse panel of AI personas, interviews each one separately, and
+delivers a structured research report in one flow. It runs in **Claude Code**
+and **Codex**.
 
-Each persona answers in its own `claude -p` subprocess with context isolation
-(`--safe-mode`) and server-validated structured output (`--json-schema`) —
-no inter-persona bias, no project-context leakage, no JSON parsing flakiness.
-Every run records its cost and the exact model IDs that served it. Works with
-all current Claude models (`sonnet` default; `haiku`, `opus`, and
-`fable` / Claude Fable 5 via `"model"` config or `--model`).
+Each persona answers in its own isolated model call (`claude -p` or
+`codex exec`), with your own instructions, plugins, and project files kept
+out of it and the response constrained to a schema: no inter-persona bias, no
+project-context leakage, no JSON parsing flakiness. Every run records its
+token usage, and on Claude its cost and the exact model IDs that served it.
 
 
 ## Who This Is For
@@ -27,20 +30,38 @@ all current Claude models (`sonnet` default; `haiku`, `opus`, and
 ## Quick Start
 ### Install
 
-```bash
+**Claude Code**
+
+```
 /plugin marketplace add takechanman1228/claude-persona
-/plugin install claude-persona@claude-persona
+/plugin install persona-skills@claude-persona
 ```
-Restart Claude Code after installation.
 
-<details>
-<summary>Alternative: One-command install (curl)</summary>
+**Codex**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/takechanman1228/claude-persona/main/install.sh | bash
+codex plugin marketplace add takechanman1228/claude-persona
+codex plugin add persona-skills@claude-persona
 ```
 
-</details>
+Restart the agent after installing. Other routes (`npx skills add`,
+`gh skill install`, an install script, manual copy) are in
+[Installation](docs/INSTALLATION.md).
+
+> The plugin was called `claude-persona` before 0.3.0. Existing Claude Code
+> installs migrate to `persona-skills` when the marketplace updates.
+
+### Just ask
+
+You don't need a command. Describe what you want to learn and the skill
+loads on its own:
+
+> We have three concepts for a Gen Z skincare line. Before we pay for a
+> survey, which one would our target customers pick, and why?
+
+To call it explicitly, use `/persona-skills:persona ...` in Claude Code or
+`$persona ...` in Codex. The examples below use the short form `/persona`,
+which is what a script or manual install gives you.
 
 ### Run a Study
 
@@ -133,7 +154,7 @@ context can't bias them either. Full data:
 
 ## Installation Details
 
-- Claude Code CLI or Desktop
+- Claude Code or the Codex CLI
 - Python 3.10+
 - `pandas`, `matplotlib`, and `seaborn` for the analysis pipeline
 
@@ -144,26 +165,29 @@ context can't bias them either. Full data:
 - [Commands](docs/COMMANDS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Testing](docs/TESTING.md)
 - [Model Sensitivity Study](docs/MODEL-COMPARISON.md)
 
 ## Project Structure
 
 ```text
 claude-persona/
-├── SKILL.md
-├── README.md
-├── CHANGELOG.md
-├── .claude-plugin/
-├── assets/
-├── docs/
-├── scripts/
-├── references/
-├── templates/
+├── skills/persona/             # the skill, self-contained
+│   ├── SKILL.md
+│   ├── scripts/                # simulation engine, analysis, panel validation
+│   ├── references/             # prompts, schemas, report structures
+│   ├── templates/              # survey question templates
+│   └── agents/openai.yaml      # Codex display metadata
+├── .claude-plugin/             # Claude Code plugin + marketplace
+├── plugin.json                 # portable plugin manifest (Codex)
+├── .agents/plugins/            # Codex marketplace
+├── evals/                      # trigger evals (claude plugin eval)
 ├── demo/                       # each case: sonnet results + fable/ edition
 │   ├── running-shoes/
 │   ├── genz-skincare/
 │   ├── france-mealkit/
 │   └── japan-meeting-ai/
+├── docs/
 └── tests/
 ```
 
@@ -177,11 +201,11 @@ own working directory when you run the skill, not inside this repository.
 
 |  | TinyTroupe | claude-persona |
 |--|-----------|----------------|
-| **Setup** | Python library + OpenAI API key | Claude Code skill — no extra API key needed |
-| **Interface** | Write Python code (define agents, call functions, manage execution order) | Natural language commands (`/persona generate ...`, `/persona concept-test ...`) |
+| **Setup** | Python library + OpenAI API key | Agent skill for Claude Code and Codex — no extra API key needed |
+| **Interface** | Write Python code (define agents, call functions, manage execution order) | Plain-language requests, or shorthand (`/persona generate ...`, `/persona concept-test ...`) |
 | **Focus** | General-purpose agent simulation | Marketing research: concept tests, messaging tests, packaging, feature bundles |
 
-If you're a Claude Code user who wants to run quick concept research without writing code or managing a separate API key, `claude-persona` is the faster path.
+If you already work in Claude Code or Codex and want quick concept research without writing code or managing a separate API key, `claude-persona` is the faster path.
 
 ## License
 

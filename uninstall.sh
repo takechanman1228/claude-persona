@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
+# Removes the `persona` skill installed by install.sh.
 set -euo pipefail
 
-SKILL_DIR="${HOME}/.claude/skills/persona"
+TARGETS=("${HOME}/.claude/skills/persona" "${HOME}/.agents/skills/persona")
 
-echo "This will remove claude-persona from ${SKILL_DIR}"
+found=()
+for target in "${TARGETS[@]}"; do
+    [ -d "${target}" ] && found+=("${target}")
+done
+
+if [ "${#found[@]}" -eq 0 ]; then
+    echo "The persona skill is not installed in ~/.claude/skills or ~/.agents/skills."
+    exit 0
+fi
+
+echo "This will remove:"
+printf '  %s\n' "${found[@]}"
 read -rp "Continue? [y/N] " confirm
 
 if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
@@ -11,5 +23,7 @@ if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-rm -rf "${SKILL_DIR}"
-echo "[ok] claude-persona removed. Restart Claude Code to complete removal."
+for target in "${found[@]}"; do
+    rm -rf "${target}"
+done
+echo "[ok] Removed. Restart your agent to complete removal."

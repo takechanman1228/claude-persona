@@ -13,7 +13,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-llm_backends = load_module("llm_backends", "scripts/llm_backends.py")
+llm_backends = load_module("llm_backends", "skills/persona/scripts/llm_backends.py")
 
 
 class ResolveBackendTests(unittest.TestCase):
@@ -37,11 +37,16 @@ class ResolveBackendTests(unittest.TestCase):
             "codex-cli",
             model="gpt-5",
             structured_output=True,
+            capabilities=CODEX_ALL_CAPS,
         )
         self.assertIn("codex -a never -s read-only", preview)
+        self.assertIn("--ignore-user-config", preview)
         self.assertIn("--output-schema /tmp/schema.json", preview)
         self.assertIn("-m gpt-5", preview)
 
+
+CODEX_ALL_CAPS = {flag: True for flag in llm_backends.CODEX_CAPABILITY_FLAGS}
+CODEX_NO_CAPS = {flag: False for flag in llm_backends.CODEX_CAPABILITY_FLAGS}
 
 ALL_CAPS = {flag: True for flag in llm_backends.CLAUDE_CAPABILITY_FLAGS}
 NO_CAPS = {flag: False for flag in llm_backends.CLAUDE_CAPABILITY_FLAGS}
@@ -267,6 +272,207 @@ class ClaudeEnvelopeParsingTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as ctx:
             llm_backends._parse_claude_envelope("claude: command crashed")
         self.assertIn("non-JSON", str(ctx.exception))
+
+
+class StrictSchemaTests(unittest.TestCase):
+    def test_closes_open_objects_and_requires_every_property(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "responses": {
+                    "type": "object",
+                    "properties": {
+                        "short_answer": {"type": "string", "minLength": 1},
+                        "themes": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["short_answer"],
+                    "additionalProperties": True,
+                }
+            },
+            "required": ["responses"],
+            "additionalProperties": False,
+        }
+
+        strict = llm_backends.to_strict_schema(schema)
+
+        responses = strict["properties"]["responses"]
+        self.assertIs(responses["additionalProperties"], False)
+        self.assertEqual(responses["required"], ["short_answer", "themes"])
+        self.assertEqual(responses["properties"]["short_answer"]["minLength"], 1)
+
+    def test_does_not_mutate_the_input_schema(self):
+        schema = {
+            "type": "object",
+            "properties": {"a": {"type": "string"}, "b": {"type": "string"}},
+            "required": ["a"],
+            "additionalProperties": True,
+        }
+
+        llm_backends.to_strict_schema(schema)
+
+        self.assertEqual(schema["required"], ["a"])
+        self.assertIs(schema["additionalProperties"], True)
+
+    def test_untyped_property_cannot_be_made_strict(self):
+        schema = {
+            "type": "object",
+            "properties": {"reasoning": {}},
+            "required": ["reasoning"],
+        }
+        self.assertIsNone(llm_backends.to_strict_schema(schema))
+
+    def test_free_form_map_cannot_be_made_strict(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "intent_by_price": {
+                    "type": "object",
+                    "additionalProperties": {"type": "number"},
+                }
+            },
+        }
+        self.assertIsNone(llm_backends.to_strict_schema(schema))
+
+    def test_object_without_properties_cannot_be_made_strict(self):
+        # Closing it would only allow an empty object and drop every answer.
+        self.assertIsNone(
+            llm_backends.to_strict_schema({"type": "object", "properties": {}})
+        )
+
+    def test_any_of_branches_are_converted(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "reference": {
+                    "anyOf": [
+                        {"type": "number"},
+                        {"type": "string", "enum": ["unsure"]},
+                    ]
+                }
+            },
+        }
+        strict = llm_backends.to_strict_schema(schema)
+        self.assertEqual(len(strict["properties"]["reference"]["anyOf"]), 2)
+
+
+class BuildCodexCommandTests(unittest.TestCase):
+    def build(self, **kwargs):
+        kwargs.setdefault("capabilities", CODEX_ALL_CAPS)
+        return llm_backends._build_codex_exec_command(
+            kwargs.pop("model", None),
+            Path("/tmp/out.json"),
+            **kwargs,
+        )
+
+    def test_isolated_call_ignores_user_config_agents_md_and_skills(self):
+        cmd = self.build()
+        self.assertIn("--ignore-user-config", cmd)
+        self.assertIn("skills.include_instructions=false", cmd)
+        self.assertIn("project_doc_max_bytes=0", cmd)
+
+    def test_isolation_off_keeps_user_context(self):
+        cmd = self.build(isolation=False)
+        self.assertNotIn("--ignore-user-config", cmd)
+        self.assertNotIn("skills.include_instructions=false", cmd)
+        self.assertNotIn("project_doc_max_bytes=0", cmd)
+
+    def test_tools_are_disabled_regardless_of_isolation(self):
+        for isolation in (True, False):
+            cmd = self.build(isolation=isolation)
+            for override in llm_backends.CODEX_NO_TOOLS_OVERRIDES:
+                self.assertEqual(cmd[cmd.index(override) - 1], "-c")
+
+    def test_no_tools_covers_more_than_the_shell(self):
+        # Each of these stayed reachable when only the shell was disabled.
+        for override in (
+            "features.view_image=false",
+            "features.apps=false",
+            "agents.enabled=false",
+            "features.code_mode_host=false",
+            'web_search="disabled"',
+            "mcp_servers={}",
+        ):
+            self.assertIn(override, llm_backends.CODEX_NO_TOOLS_OVERRIDES)
+
+    def test_toml_string_keeps_non_ascii_paths_valid(self):
+        quoted = llm_backends._toml_string('/tmp/日本語 \U0001F600/a"b')
+        self.assertEqual(quoted, '"/tmp/日本語 \U0001F600/a\\"b"')
+        self.assertNotIn("\\ud83d", quoted)
+
+    def test_new_flags_are_dropped_on_older_cli(self):
+        cmd = self.build(capabilities=CODEX_NO_CAPS)
+        self.assertNotIn("--ignore-user-config", cmd)
+        self.assertNotIn("--json", cmd)
+        self.assertEqual(cmd[:5], ["codex", "-a", "never", "-s", "read-only"])
+        self.assertEqual(cmd[-3:], ["-o", "/tmp/out.json", "-"])
+
+    def test_instructions_file_is_passed_as_toml_string(self):
+        cmd = self.build(instructions_path=Path("/tmp/dir with space/instructions.md"))
+        self.assertIn(
+            'model_instructions_file="/tmp/dir with space/instructions.md"', cmd
+        )
+
+    def test_schema_model_and_effort_are_forwarded(self):
+        cmd = self.build(
+            model="gpt-6.2-sol",
+            schema_path=Path("/tmp/schema.json"),
+            effort="low",
+        )
+        self.assertEqual(cmd[cmd.index("-m") + 1], "gpt-6.2-sol")
+        self.assertEqual(cmd[cmd.index("--output-schema") + 1], "/tmp/schema.json")
+        self.assertIn('model_reasoning_effort="low"', cmd)
+
+    def test_effort_levels_codex_does_not_know_are_skipped(self):
+        cmd = self.build(effort="max")
+        self.assertFalse(any("model_reasoning_effort" in part for part in cmd))
+
+    def test_capability_detection_reads_help_text(self):
+        caps = llm_backends.detect_codex_capabilities(
+            help_text="      --ignore-user-config\n      --json\n"
+        )
+        self.assertEqual(caps, CODEX_ALL_CAPS)
+        self.assertEqual(
+            llm_backends.detect_codex_capabilities(help_text="  -m, --model <MODEL>"),
+            CODEX_NO_CAPS,
+        )
+
+
+class CodexOutputParsingTests(unittest.TestCase):
+    def test_usage_is_summed_from_turn_completed_events(self):
+        stdout = "\n".join(
+            [
+                '{"type":"thread.started","thread_id":"t1"}',
+                '{"type":"turn.completed","usage":{"input_tokens":7000,'
+                '"cached_input_tokens":120,"cache_write_input_tokens":30,'
+                '"output_tokens":98}}',
+                "not json",
+                '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}',
+            ]
+        )
+        usage = llm_backends._parse_codex_events(stdout)
+        self.assertTrue(usage["usage_supported"])
+        self.assertEqual(usage["input_tokens"], 7010)
+        self.assertEqual(usage["output_tokens"], 100)
+        self.assertEqual(usage["cache_read_input_tokens"], 120)
+        self.assertEqual(usage["cache_creation_input_tokens"], 30)
+
+    def test_usage_is_unsupported_without_events(self):
+        usage = llm_backends._parse_codex_events("plain text output")
+        self.assertFalse(usage["usage_supported"])
+        self.assertEqual(usage["input_tokens"], 0)
+
+    def test_error_detail_prefers_error_lines_over_the_echoed_prompt(self):
+        stderr = "\n".join(
+            ["OpenAI Codex v0.173.0", "user", "x" * 5000, "ERROR: Invalid schema"]
+        )
+        self.assertEqual(
+            llm_backends._codex_error_detail("", stderr), "ERROR: Invalid schema"
+        )
+
+    def test_error_detail_falls_back_to_the_tail(self):
+        detail = llm_backends._codex_error_detail("", "a" * 3000 + " boom")
+        self.assertTrue(detail.endswith("boom"))
+        self.assertLessEqual(len(detail), 1000)
 
 
 if __name__ == "__main__":

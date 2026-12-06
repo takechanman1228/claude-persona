@@ -12,7 +12,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-simulate_survey = load_module("simulate_survey", "scripts/simulate_survey.py")
+simulate_survey = load_module("simulate_survey", "skills/persona/scripts/simulate_survey.py")
 
 
 class ValidateResponseTests(unittest.TestCase):
@@ -28,6 +28,38 @@ class ValidateResponseTests(unittest.TestCase):
             allowed_options={"A", "B", "C"},
         )
         self.assertEqual(issues, [])
+
+    def test_rejects_purchase_likelihood_off_the_scale(self):
+        for value in (0, 6, "6", "four", True):
+            issues = simulate_survey.validate_response(
+                {
+                    "responses": {
+                        "preferred_option": "A",
+                        "reasoning": "This fits my routine better.",
+                        "purchase_likelihood": value,
+                    }
+                },
+                "concept-test",
+                allowed_options={"A", "B", "C"},
+            )
+            self.assertEqual(
+                issues, ["Invalid 'purchase_likelihood' in responses"], value
+            )
+
+    def test_accepts_purchase_likelihood_on_the_scale(self):
+        for value in (1, 3, 5, 4.0, "4", "4.0"):
+            issues = simulate_survey.validate_response(
+                {
+                    "responses": {
+                        "preferred_option": "A",
+                        "reasoning": "This fits my routine better.",
+                        "purchase_likelihood": value,
+                    }
+                },
+                "concept-test",
+                allowed_options={"A", "B", "C"},
+            )
+            self.assertEqual(issues, [], value)
 
     def test_rejects_top_level_only_concept_response(self):
         issues = simulate_survey.validate_response(
@@ -484,13 +516,13 @@ class RunMetadataTests(unittest.TestCase):
         self.assertFalse(metadata["preflight"]["success"])
         self.assertEqual(metadata["preflight"]["error"], "network unreachable")
 
-    def test_config_file_is_repo_relative_and_topic_is_preserved(self):
+    def test_config_file_is_cwd_relative_and_topic_is_preserved(self):
         metadata = simulate_survey.build_run_metadata(
             {
                 "_resolved_backend": "claude-cli",
                 "_resolved_model": "sonnet",
                 "_config_path": str(
-                    simulate_survey.SKILL_DIR
+                    Path.cwd()
                     / "demo"
                     / "running-shoes"
                     / "concept-test"
