@@ -64,6 +64,12 @@ npx skills add takechanman1228/claude-persona -g -a antigravity -s persona
 Under Antigravity the skill loads from a plain request the same way, and the
 persona calls still go to the `claude` or `codex` CLI.
 
+To update the Antigravity copy later, run the same `add` command again. With
+skills CLI 1.10.1, `npx skills update` left it on the old version and put the
+new one in `~/.agents/skills` instead, with a link from `~/.claude/skills`,
+which shows up as a second copy of the skill in Codex and Claude Code. If that
+happened, `npx skills remove persona -g` clears it.
+
 ## Install script
 
 Copies `skills/persona/` into your user skills folder and installs the
