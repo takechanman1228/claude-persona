@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.3.1] - 2026-12-06
+
+Fixes found by the first CI run and its review, on the day 0.3.0 went out.
+
+### Fixed
+- **A run where fewer than half the personas answered now fails.** It
+  printed "Analysis skipped" but went on to analyze the partial answers and
+  exited 0. It now exits non-zero and leaves `results.json` and
+  `run_metadata.json` (`failure_stage: "insufficient_responses"`) for
+  inspection.
+- **Non-ASCII panels no longer depend on the locale.** Files, pipes to the
+  CLIs, and the scripts' own output are UTF-8 everywhere. Under a non-UTF-8
+  locale (Windows by default, or `LC_ALL=C`) loading a panel with accented or
+  Japanese text raised `UnicodeDecodeError`.
+- **Installers say why a download failed** instead of stopping silently, and
+  `install.ps1` no longer aborts under Windows PowerShell 5.1 when git or pip
+  writes progress to stderr.
+
+### Changed
+- `SKILL.md` tells the agent to leave a complete `report.md` as written. In
+  a Codex run the agent replaced a full report with a shorter one of its own.
+
+### Tests
+- CI on every pull request: the test suite on Linux, macOS and Windows, both
+  installers (PowerShell 7 and Windows PowerShell 5.1), static checks, and
+  `claude plugin validate`. No model calls.
+- `tests/test_end_to_end.py` runs the engine as a process against a stand-in
+  `claude` / `codex` and checks isolation, one call per persona, retries,
+  regeneration after a failed persona check, and the failure paths.
+- `tests/test_published_material.py` checks the published demos against
+  their panels, summaries and configs, and re-runs the analysis on each.
+
+### Compatibility
+- Installing with a skills installer under Antigravity (Gemini) is
+  documented and was verified end to end.
+- `install.ps1` ran for the first time on Windows, in CI. The engine itself
+  is still unverified against real CLIs on Windows.
+
 ## [0.3.0] - 2026-12-06
 
 The skill now follows the open Agent Skills format, runs under Codex as well

@@ -9,8 +9,10 @@
 set -euo pipefail
 
 main() {
-    VERSION="0.3.0"
-    REPO_URL="https://github.com/takechanman1228/claude-persona"
+    VERSION="0.3.1"
+    # PERSONA_SKILLS_REPO overrides the download source (used by CI to test
+    # the piped install against the checkout instead of the published repo).
+    REPO_URL="${PERSONA_SKILLS_REPO:-https://github.com/takechanman1228/claude-persona}"
     CLAUDE_DIR="${HOME}/.claude/skills/persona"
     CODEX_DIR="${HOME}/.agents/skills/persona"
     # Set only when this file is run from disk. Piped through `curl | bash`
@@ -55,7 +57,10 @@ main() {
         TEMP_DIR="$(mktemp -d)"
         trap 'rm -rf "${TEMP_DIR}"' EXIT
         echo "[..] Downloading ${REPO_URL}"
-        git clone --depth 1 "${REPO_URL}" "${TEMP_DIR}/repo" >/dev/null 2>&1
+        if ! git clone --quiet --depth 1 "${REPO_URL}" "${TEMP_DIR}/repo"; then
+            echo "Error: could not download ${REPO_URL}" >&2
+            exit 1
+        fi
         SRC="${TEMP_DIR}/repo/skills/persona"
         echo "[ok] Downloaded repository"
     fi

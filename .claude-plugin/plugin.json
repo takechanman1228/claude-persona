@@ -1,7 +1,7 @@
 {
   "name": "persona-skills",
   "displayName": "Persona Skills",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
   "author": {
     "name": "takechanman1228",

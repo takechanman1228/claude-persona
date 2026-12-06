@@ -31,8 +31,11 @@ Restart Claude Code. The skill loads on its own when you ask a matching
 question, or call it directly as `/persona-skills:persona`.
 
 Upgrading from the plugin's former name, `claude-persona`: update the
-marketplace (`/plugin marketplace update claude-persona`) and Claude Code
-migrates the install to `persona-skills`. If it reports that the plugin is
+marketplace (`/plugin marketplace update claude-persona`) and restart Claude
+Code, which migrates the install to `persona-skills`. The old plugin has to
+be enabled for this; a disabled one is left alone, and
+`claude plugin update claude-persona@claude-persona` reports "not found"
+because the name no longer exists. If Claude Code reports that the plugin is
 not cached, run `/reload-plugins`.
 
 ## Codex
@@ -53,7 +56,13 @@ npx skills add takechanman1228/claude-persona -a codex
 
 # GitHub CLI 2.90+
 gh skill install takechanman1228/claude-persona persona --agent codex --scope user
+
+# Antigravity (Gemini): installs to ~/.gemini/config/skills/persona
+npx skills add takechanman1228/claude-persona -g -a antigravity -s persona
 ```
+
+Under Antigravity the skill loads from a plain request the same way, and the
+persona calls still go to the `claude` or `codex` CLI.
 
 ## Install script
 

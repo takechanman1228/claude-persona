@@ -44,6 +44,7 @@ from llm_backends import (
     resolve_model,
     resolve_report_backend,
     run_text_completion,
+    use_utf8_output,
 )
 
 
@@ -80,7 +81,7 @@ FREQUENCY_ORDER = {"daily": 5, "weekly": 4, "monthly": 3, "rarely": 2, "never": 
 
 def load_results(path: Path) -> list[dict]:
     """Load results JSON (array of persona response objects)."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     if not isinstance(data, list):
         raise ValueError("Expected a JSON array of response objects")
@@ -1608,6 +1609,7 @@ def generate_llm_report(
 
 
 def main():
+    use_utf8_output()
     parser = argparse.ArgumentParser(description="Persona Research Survey Analysis")
     parser.add_argument("--input", required=True, help="Path to results.json")
     parser.add_argument(
@@ -1707,7 +1709,7 @@ def main():
     summary = analyzer(results, df, output_dir, report_only=args.report_only)
 
     summary_path = output_dir / "summary.json"
-    with open(summary_path, "w") as f:
+    with open(summary_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, ensure_ascii=False)
     print(f"Saved summary: {summary_path}")
 

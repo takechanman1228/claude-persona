@@ -1,0 +1,273 @@
+name: CI
+
+# Runs on every pull request and on main. Nothing here calls a model or needs
+# a secret, so it is safe on pull requests from forks. The trigger evals
+# (`claude plugin eval`) do call a model and stay a manual pre-release step;
+# see docs/TESTING.md.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Weekly, so that a new Claude Code or runner release that breaks
+  # something is noticed even when no pull request is open.
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The oldest version the skill claims to support, and the newest.
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      # The README says the simulation needs no third-party package. Prove it
+      # before anything is installed.
+      - name: Simulation runs on the standard library alone
+        if: runner.os != 'Windows'
+        run: python -m unittest -v tests.test_end_to_end.SimulationOnlyTests
+
+      - name: Install analysis dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Unit and end-to-end tests
+        run: python -m unittest discover -s tests -v
+
+  installers:
+    name: Installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install, use the installed copy, uninstall (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+
+          # Leave a __pycache__ in the source so the installer has one to drop.
+          python3 -m py_compile skills/persona/scripts/simulate_survey.py
+          test -d skills/persona/scripts/__pycache__
+
+          bash install.sh --all
+          for dir in "$HOME/.claude/skills/persona" "$HOME/.agents/skills/persona"; do
+            # Everything in the skill, and nothing else.
+            diff -r --exclude=__pycache__ skills/persona "$dir"
+            if find "$dir" -name '__pycache__' | grep -q .; then
+              echo "::error::installer left __pycache__ in $dir"; exit 1
+            fi
+          done
+
+          # The installed copy must work on its own: its scripts have to find
+          # their sibling modules, templates and references. A dry run needs a
+          # `claude` on PATH but never calls it.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/bin/claude"
+          chmod +x "$RUNNER_TEMP/bin/claude"
+          PATH="$RUNNER_TEMP/bin:$PATH" python3 "$HOME/.claude/skills/persona/scripts/simulate_survey.py" \
+            --config demo/running-shoes/concept-test/config.json --dry-run > "$RUNNER_TEMP/dry-run.txt"
+          grep -q "Total personas: 15" "$RUNNER_TEMP/dry-run.txt"
+          cd "$RUNNER_TEMP"
+          python3 "$HOME/.agents/skills/persona/scripts/validate_panel.py" \
+            --panel-dir "$GITHUB_WORKSPACE/demo/running-shoes/personas"
+
+          printf 'y\n' | bash "$GITHUB_WORKSPACE/uninstall.sh"
+          test ! -e "$HOME/.claude/skills/persona"
+          test ! -e "$HOME/.agents/skills/persona"
+
+      - name: Unknown option is refused (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          status=0
+          HOME="$RUNNER_TEMP/home-usage" bash install.sh --bogus || status=$?
+          test "$status" -eq 2
+          test ! -e "$RUNNER_TEMP/home-usage/.claude"
+
+      # The documented one-line install pipes the script into bash, where it
+      # has no file of its own and must download the repository. Pointing the
+      # download at this checkout tests that route against the change itself.
+      - name: Piped install downloads the skill (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home-piped"
+          mkdir -p "$HOME"
+          git -C "$GITHUB_WORKSPACE" clean -fdxq skills
+          cd "$RUNNER_TEMP"
+          PERSONA_SKILLS_REPO="file://$GITHUB_WORKSPACE" bash -s -- --codex < "$GITHUB_WORKSPACE/install.sh"
+          diff -r "$GITHUB_WORKSPACE/skills/persona" "$HOME/.agents/skills/persona"
+          test ! -e "$HOME/.claude/skills/persona"
+
+      - name: A failed download is reported (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/home-offline"
+          mkdir -p "$HOME"
+          cd "$RUNNER_TEMP"
+          status=0
+          PERSONA_SKILLS_REPO="file:///nonexistent/repo" bash -s < "$GITHUB_WORKSPACE/install.sh" > out.txt 2>&1 || status=$?
+          cat out.txt
+          test "$status" -ne 0
+          grep -q "could not download" out.txt
+          test ! -e "$HOME/.claude/skills/persona"
+
+      # Windows ships Windows PowerShell 5.1 (`powershell`); PowerShell 7
+      # (`pwsh`) is a separate install. The script has to work in both.
+      - name: Install, use the installed copy, uninstall (PowerShell 7 and 5.1)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $repo = $env:GITHUB_WORKSPACE
+          python -m py_compile "$repo\skills\persona\scripts\simulate_survey.py"
+
+          foreach ($shell in @("pwsh", "powershell")) {
+            Write-Host "::group::$shell"
+            $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-$shell"
+            New-Item -ItemType Directory -Force -Path $env:USERPROFILE | Out-Null
+            $claude = "$env:USERPROFILE\.claude\skills\persona"
+            $codex = "$env:USERPROFILE\.agents\skills\persona"
+
+            & $shell -NoProfile -ExecutionPolicy Bypass -File "$repo\install.ps1" -All
+            if ($LASTEXITCODE -ne 0) { throw "${shell}: install.ps1 exited with $LASTEXITCODE" }
+
+            $expected = Get-ChildItem "$repo\skills\persona" -Recurse -File |
+              Where-Object { $_.FullName -notmatch '__pycache__' } |
+              ForEach-Object { $_.FullName.Substring("$repo\skills\persona".Length) } | Sort-Object
+            foreach ($dir in @($claude, $codex)) {
+              $actual = Get-ChildItem $dir -Recurse -File |
+                ForEach-Object { $_.FullName.Substring($dir.Length) } | Sort-Object
+              $diff = Compare-Object $expected $actual
+              if ($diff) { $diff | Out-String | Write-Host; throw "${shell}: $dir differs from skills\persona" }
+            }
+
+            # A dry run needs a `claude` on PATH but never calls it.
+            $bin = Join-Path $env:RUNNER_TEMP "bin"
+            New-Item -ItemType Directory -Force -Path $bin | Out-Null
+            Set-Content -Path (Join-Path $bin "claude.cmd") -Value "@exit /b 0"
+            $oldPath = $env:PATH
+            $env:PATH = "$bin;$env:PATH"
+            Push-Location $repo
+            $out = python "$claude\scripts\simulate_survey.py" --config demo\japan-meeting-ai\concept-test\config.json --dry-run
+            $code = $LASTEXITCODE
+            Pop-Location
+            $env:PATH = $oldPath
+            if ($code -ne 0) { throw "${shell}: installed simulate_survey.py --dry-run failed" }
+            if (-not ($out -match "Total personas: 10")) { throw "${shell}: dry run output is incomplete" }
+
+            "y" | & $shell -NoProfile -ExecutionPolicy Bypass -File "$repo\uninstall.ps1"
+            if (Test-Path $claude) { throw "${shell}: uninstall left the Claude copy" }
+            if (Test-Path $codex) { throw "${shell}: uninstall left the Codex copy" }
+            Write-Host "::endgroup::"
+          }
+
+      # The documented one-line install is `irm ... | iex` in Windows
+      # PowerShell, where the script has no file path and must download.
+      - name: Piped install downloads the skill (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-piped"
+          New-Item -ItemType Directory -Force -Path $env:USERPROFILE | Out-Null
+          git -C $env:GITHUB_WORKSPACE clean -fdxq skills
+          $env:PERSONA_SKILLS_REPO = "file:///" + ($env:GITHUB_WORKSPACE -replace '\\', '/')
+          Set-Location $env:RUNNER_TEMP
+          Get-Content "$env:GITHUB_WORKSPACE\install.ps1" -Raw | Invoke-Expression
+          if (-not (Test-Path "$env:USERPROFILE\.claude\skills\persona\scripts\simulate_survey.py")) {
+            throw "piped install did not install the skill"
+          }
+
+  lint:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Real mistakes only: syntax errors, undefined names, a test or function
+      # silently replaced by a later one with the same name. Style rules
+      # (unused imports, f-strings without placeholders) are left out on
+      # purpose.
+      - name: Python errors (ruff)
+        run: |
+          python -m pip install ruff==0.15.4
+          ruff check --select E9,F --ignore F401,F541,F841 skills tests
+
+      # The frontmatter is checked field by field in tests/test_packaging.py
+      # with a hand-written reader; this makes sure a real YAML parser agrees.
+      - name: YAML files parse
+        run: |
+          python -m pip install pyyaml
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+          yaml.safe_load(Path("skills/persona/agents/openai.yaml").read_text(encoding="utf-8"))
+          text = Path("skills/persona/SKILL.md").read_text(encoding="utf-8")
+          front = yaml.safe_load(text.split("---")[1])
+          assert front["name"] == "persona" and len(front["description"]) > 100, front
+          PY
+
+      - name: Shell scripts (shellcheck)
+        run: shellcheck --severity=warning install.sh uninstall.sh
+
+      - name: PowerShell scripts parse
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($file in @("install.ps1", "uninstall.ps1")) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$null, [ref]$errors) | Out-Null
+            foreach ($e in $errors) { Write-Host "::error file=$file::$($e.Message)"; $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+  plugin-manifest:
+    name: Plugin manifest (claude plugin validate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # Uses the current Claude Code release on purpose: if a new release
+      # starts rejecting the manifest, this is where it shows up first.
+      - name: Validate with the Claude Code CLI
+        run: |
+          npm install --global @anthropic-ai/claude-code
+          claude --version
+          claude plugin validate .

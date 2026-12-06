@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "persona-skills",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
   "author": {
     "name": "takechanman1228",
