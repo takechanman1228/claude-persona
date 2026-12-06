@@ -25,3 +25,6 @@ demo/running-shoes/_archive/
 
 # Eval run output
 evals/results/
+
+# Local verification runs, never published
+experiments/
