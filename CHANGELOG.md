@@ -1,5 +1,90 @@
 # Changelog
 
+## [0.3.0] - 2026-12-06
+
+The skill now follows the open Agent Skills format, runs under Codex as well
+as Claude Code, and is written to be picked up from a plain-language request
+instead of a slash command.
+
+### Breaking
+- **The plugin is now `persona-skills`** (was `claude-persona`). Plugin
+  names starting with `claude-` are reserved and fail
+  `claude plugin validate`. The skill is still `persona`, the marketplace is
+  still `claude-persona`, and the repository URL is unchanged.
+  `marketplace.json` carries a `renames` entry, so existing Claude Code
+  installs migrate when the marketplace updates. New installs use
+  `/plugin install persona-skills@claude-persona`; the namespaced call is
+  `/persona-skills:persona`.
+- **Repository layout**: `scripts/`, `references/`, `templates/`, and
+  `requirements.txt` moved into `skills/persona/`, so the skill directory is
+  self-contained. Direct script calls become
+  `python skills/persona/scripts/simulate_survey.py ...`. The root
+  `requirements.txt` still works and points at the skill's file.
+- `install.sh` / `install.ps1` copy only `skills/persona/`; they no longer
+  copy `demo/`, `docs/`, or the README into the skills folder.
+
+### Features
+- **Codex support.** Install with
+  `codex plugin marketplace add takechanman1228/claude-persona` then
+  `codex plugin add persona-skills@claude-persona`, or with
+  `npx skills add` / `gh skill install` / `install.sh --codex`. New
+  manifests: root `plugin.json`, `.agents/plugins/marketplace.json`, and
+  `skills/persona/agents/openai.yaml`.
+- **Working `codex-cli` backend.** The backend that shipped in 0.2.0 failed
+  on every structured call: Codex sends `--output-schema` in OpenAI strict
+  mode, which rejected the engine's schemas. Schemas are now converted with
+  `to_strict_schema()`, and schemas that cannot be expressed strictly fall
+  back to text extraction plus validation.
+- **Context isolation on Codex**, matching `claude --safe-mode`: persona and
+  report calls run with `--ignore-user-config`, without `AGENTS.md` or the
+  skills list, in an empty working directory, with the shell and web search
+  tools off, and with Codex's coding-agent base prompt replaced by a neutral
+  one. `--no-isolation` / `"isolation": false` turns the context part off.
+- **Token usage on Codex** is read from `codex exec --json` events and
+  recorded in `run_metadata.json`. Codex does not report cost or serving
+  model ids, so those stay empty.
+- `"effort"` maps to Codex `model_reasoning_effort` for `low`, `medium`, and
+  `high`.
+- The `backend` default `auto` is now what the skill uses, so a run uses the
+  CLI of the agent it is hosted in.
+- **Trigger evals** in `evals/` for `claude plugin eval`: five requests that
+  should load the skill (two in Japanese, none naming it) and four near
+  misses that should not.
+
+### Changed
+- **`SKILL.md` rewritten**: 674 lines to about 240. It is organized around
+  three jobs (build a panel, ask, compare options) recognized from natural
+  language, states the four things that must not be improvised with the
+  reason for each, and leaves the rest to the agent. Argument-parsing rules
+  and inlined report templates moved out; report structures are in
+  `references/report-template.md` and failure handling in
+  `references/troubleshooting.md`.
+- The skill `description` leads with the situations a user describes rather
+  than the feature list, and says what the skill is not for.
+- Frontmatter uses only Agent Skills spec fields. Removed `argument-hint`,
+  the misspelled `user-invokable` (it was being ignored), and
+  `compatibility: claude-code`.
+- The market is inferred from the request before defaulting to the United
+  States. A panel built for a study no longer waits for approval before the
+  run unless validation has an unresolved hard fail.
+- Run configs are written as `config.json` inside the run's own directory.
+- The concept-test response schema now types `purchase_likelihood` and
+  `improvement` (previously unconstrained).
+- The concept-test question no longer says "three concepts" and "A, B, or C",
+  so two- and four-option tests read correctly.
+- A failed Codex call reports the CLI's error line instead of the first
+  thousand characters of the echoed prompt.
+
+### Removed
+- `references/directory-structure.md` (out of date; superseded by
+  `docs/ARCHITECTURE.md`). `references/test-cases.md` moved to
+  `docs/TESTING.md`.
+
+### Compatibility
+- No change to the config contract or to `run_metadata.json`
+  (`schema_version` 3). Existing panels and results work unchanged.
+- Verified against Claude Code CLI 2.1.334 and Codex CLI 0.173.0.
+
 ## [0.2.0] - 2026-06-11
 
 Refresh for Claude Code CLI 2.1.x and the Claude Fable 5 model family.

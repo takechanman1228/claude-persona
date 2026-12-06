@@ -1,0 +1,39 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "persona-skills",
+  "version": "0.3.0",
+  "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
+  "author": {
+    "name": "takechanman1228",
+    "url": "https://github.com/takechanman1228"
+  },
+  "homepage": "https://github.com/takechanman1228/claude-persona",
+  "repository": "https://github.com/takechanman1228/claude-persona",
+  "license": "MIT",
+  "keywords": [
+    "synthetic-research",
+    "consumer-research",
+    "market-research",
+    "concept-test",
+    "persona",
+    "panel",
+    "agent-skills"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Persona Skills",
+        "shortDescription": "Synthetic customer research with AI persona panels",
+        "longDescription": "Build a panel of synthetic customers for a market, ask it open questions, and compare product concepts or messages. Each persona answers in its own isolated model call, and results come back as a research report with themes, splits, and verbatims.",
+        "developerName": "takechanman1228",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://github.com/takechanman1228/claude-persona",
+        "defaultPrompt": [
+          "Use $persona to build a panel of Gen Z skincare shoppers in the US.",
+          "Use $persona to test which of these three product concepts customers prefer."
+        ]
+      }
+    }
+  }
+}

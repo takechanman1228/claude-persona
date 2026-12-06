@@ -13,7 +13,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-simulate_survey = load_module("simulate_survey", "scripts/simulate_survey.py")
+simulate_survey = load_module("simulate_survey", "skills/persona/scripts/simulate_survey.py")
 
 SAMPLE_PROFILE = {
     "name": "Marcus Chen",

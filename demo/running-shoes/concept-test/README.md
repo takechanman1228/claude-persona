@@ -12,7 +12,7 @@ This is the strongest bundled demo in the repository: three shoe concepts, a
 Or via script:
 
 ```bash
-python scripts/simulate_survey.py \
+python skills/persona/scripts/simulate_survey.py \
   --config demo/running-shoes/concept-test/config.json \
   --analyze --report-llm
 ```

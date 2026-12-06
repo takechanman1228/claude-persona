@@ -1,99 +1,93 @@
-# claude-persona installer (Windows PowerShell)
-# Installs the persona research skill to ~/.claude/skills/persona/
+# persona-skills installer (Windows PowerShell)
+# Copies the self-contained `persona` skill into an agent's user skills folder.
 #
-# One-command install:
+#   .\install.ps1            # Claude Code  (~\.claude\skills\persona)
+#   .\install.ps1 -Codex     # Codex        (~\.agents\skills\persona)
+#   .\install.ps1 -All       # both
+#
+# One-command install (Claude Code):
 #   irm https://raw.githubusercontent.com/takechanman1228/claude-persona/main/install.ps1 | iex
+
+param(
+    [switch]$Codex,
+    [switch]$All
+)
 
 $ErrorActionPreference = "Stop"
 
-$Version = "0.2.0"
-$SkillDir = Join-Path $env:USERPROFILE ".claude\skills\persona"
+$Version = "0.3.0"
 $RepoUrl = "https://github.com/takechanman1228/claude-persona"
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ClaudeDir = Join-Path $env:USERPROFILE ".claude\skills\persona"
+$CodexDir = Join-Path $env:USERPROFILE ".agents\skills\persona"
+$ScriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $null }
 
-Write-Host ""
-Write-Host "=============================================="
-Write-Host "  claude-persona installer"
-Write-Host "  Decision-focused persona research for Claude Code"
-Write-Host "=============================================="
+if ($All) { $Targets = @($ClaudeDir, $CodexDir) }
+elseif ($Codex) { $Targets = @($CodexDir) }
+else { $Targets = @($ClaudeDir) }
+
+Write-Host "persona-skills $Version installer"
 Write-Host ""
 
-# Check prerequisites
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Host "Error: git is required but not installed." -ForegroundColor Red
+$PythonCmd = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" }
+             elseif (Get-Command python -ErrorAction SilentlyContinue) { "python" }
+             else { $null }
+if (-not $PythonCmd) {
+    Write-Host "Error: python3 is required but not installed." -ForegroundColor Red
     exit 1
 }
 
-if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        Write-Host "Error: python3 is required but not installed." -ForegroundColor Red
-        exit 1
-    }
-}
-
-$PythonCmd = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { "python" }
-
-try {
-    & $PythonCmd -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
-} catch {
+& $PythonCmd -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
+if ($LASTEXITCODE -ne 0) {
     $PyVer = & $PythonCmd --version 2>&1
     Write-Host "Error: Python 3.10+ is required. Found: $PyVer" -ForegroundColor Red
     exit 1
 }
 
-# Determine source directory (local clone or piped from web)
+$TempDir = $null
 if ($ScriptDir -and (Test-Path (Join-Path $ScriptDir "skills\persona\SKILL.md"))) {
-    $Src = $ScriptDir
+    $Src = Join-Path $ScriptDir "skills\persona"
     Write-Host "[ok] Installing from local source"
 } else {
-    $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "claude-persona-install"
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-Host "Error: git is required to download the skill." -ForegroundColor Red
+        exit 1
+    }
+    $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "persona-skills-install"
     if (Test-Path $TempDir) { Remove-Item -Recurse -Force $TempDir }
     Write-Host "[..] Downloading $RepoUrl"
     git clone --depth 1 $RepoUrl $TempDir 2>$null
-    $Src = $TempDir
+    $Src = Join-Path $TempDir "skills\persona"
     Write-Host "[ok] Downloaded repository"
 }
 
-# Install files
-Write-Host "[..] Installing files into $SkillDir"
-if (Test-Path $SkillDir) { Remove-Item -Recurse -Force $SkillDir }
-New-Item -ItemType Directory -Force -Path $SkillDir | Out-Null
-
-Copy-Item "$Src\skills\persona\SKILL.md" "$SkillDir\SKILL.md" -Force
-Copy-Item "$Src\CLAUDE.md" "$SkillDir\CLAUDE.md" -Force
-Copy-Item "$Src\README.md" "$SkillDir\README.md" -Force
-Copy-Item "$Src\CHANGELOG.md" "$SkillDir\CHANGELOG.md" -Force
-Copy-Item "$Src\requirements.txt" "$SkillDir\requirements.txt" -Force
-Copy-Item "$Src\scripts" "$SkillDir\scripts" -Recurse -Force
-Copy-Item "$Src\references" "$SkillDir\references" -Recurse -Force
-Copy-Item "$Src\templates" "$SkillDir\templates" -Recurse -Force
-Copy-Item "$Src\demo" "$SkillDir\demo" -Recurse -Force
-Copy-Item "$Src\docs" "$SkillDir\docs" -Recurse -Force
-Copy-Item "$Src\assets" "$SkillDir\assets" -Recurse -Force
-
-# Install Python dependencies
-Write-Host "[..] Installing Python dependencies (best effort)"
-try {
-    & $PythonCmd -m pip install --user -r "$SkillDir\requirements.txt" 2>$null | Out-Null
-    Write-Host "[ok] Python dependencies installed"
-} catch {
-    Write-Host "[warn] Could not install Python dependencies automatically." -ForegroundColor Yellow
-    Write-Host "       Run manually:" -ForegroundColor Yellow
-    Write-Host "       $PythonCmd -m pip install --user -r $SkillDir\requirements.txt" -ForegroundColor Yellow
+foreach ($Target in $Targets) {
+    Write-Host "[..] Installing into $Target"
+    if (Test-Path $Target) { Remove-Item -Recurse -Force $Target }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target) | Out-Null
+    Copy-Item $Src $Target -Recurse -Force
+    Get-ChildItem -Path $Target -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |
+        Remove-Item -Recurse -Force
+    Write-Host "[ok] Installed"
 }
 
-# Cleanup temp directory
+$Requirements = Join-Path $Targets[0] "requirements.txt"
+Write-Host "[..] Installing Python dependencies for analysis (best effort)"
+& $PythonCmd -m pip install --user -r $Requirements 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "[ok] Python dependencies installed"
+} else {
+    Write-Host "[warn] Could not install Python dependencies automatically." -ForegroundColor Yellow
+    Write-Host "       Run manually:" -ForegroundColor Yellow
+    Write-Host "       $PythonCmd -m pip install --user -r $Requirements" -ForegroundColor Yellow
+}
+
 if ($TempDir -and (Test-Path $TempDir)) {
     Remove-Item -Recurse -Force $TempDir -ErrorAction SilentlyContinue
 }
 
 Write-Host ""
-Write-Host "[ok] claude-persona $Version installed"
+Write-Host "[ok] persona-skills $Version installed"
 Write-Host ""
-Write-Host "Next steps:"
-Write-Host "  1. Restart Claude Code"
-Write-Host "  2. Run /persona concept-test Running shoes: 3 concepts"
-Write-Host ""
-Write-Host "Plugin users can also add the marketplace entry with:"
-Write-Host "  /plugin marketplace add takechanman1228/claude-persona"
-Write-Host "  /plugin install claude-persona@claude-persona"
+Write-Host "Next: restart your agent, then ask it something like"
+Write-Host '  "Build a panel of running shoe shoppers and test these three concepts"'
+Write-Host 'or call the skill directly: /persona (Claude Code) or $persona (Codex).'

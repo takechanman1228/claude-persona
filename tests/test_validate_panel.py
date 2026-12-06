@@ -15,7 +15,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-vp = load_module("validate_panel", "scripts/validate_panel.py")
+vp = load_module("validate_panel", "skills/persona/scripts/validate_panel.py")
 
 
 # ---------------------------------------------------------------------------

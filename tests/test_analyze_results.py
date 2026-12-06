@@ -15,7 +15,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-analyze_results = load_module("analyze_results", "scripts/analyze_results.py")
+analyze_results = load_module("analyze_results", "skills/persona/scripts/analyze_results.py")
 
 
 class NormalizeResultsTests(unittest.TestCase):

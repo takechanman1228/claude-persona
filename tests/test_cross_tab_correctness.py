@@ -16,7 +16,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-analyze_results = load_module("analyze_results", "scripts/analyze_results.py")
+analyze_results = load_module("analyze_results", "skills/persona/scripts/analyze_results.py")
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 DEMO_RESULTS_PATH = (

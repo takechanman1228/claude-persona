@@ -12,7 +12,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-llm_backends = load_module("llm_backends", "scripts/llm_backends.py")
+llm_backends = load_module("llm_backends", "skills/persona/scripts/llm_backends.py")
 
 
 class ExtractJsonFromTextTests(unittest.TestCase):

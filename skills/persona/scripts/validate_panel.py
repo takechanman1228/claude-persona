@@ -6,9 +6,9 @@ make the panel unusable) and soft warnings (quality signals that flag
 issues but don't block usage).
 
 Usage:
-    python scripts/validate_panel.py --panel-dir personas/my-panel
-    python scripts/validate_panel.py --panel-dir personas/my-panel --requested-count 30
-    python scripts/validate_panel.py --panel-dir personas/my-panel --json
+    python validate_panel.py --panel-dir personas/my-panel
+    python validate_panel.py --panel-dir personas/my-panel --requested-count 30
+    python validate_panel.py --panel-dir personas/my-panel --json
 """
 
 import argparse

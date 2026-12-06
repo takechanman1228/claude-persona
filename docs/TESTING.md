@@ -1,8 +1,8 @@
-# Trigger & Functional Test Cases
+# Testing
 
 ## 0. Deterministic Smoke Checks
 
-Run these from the `claude-persona/` directory on normal code changes.
+Run these from the repository root on normal code changes.
 
 ### Unit tests
 
@@ -13,7 +13,7 @@ python3 -m unittest discover -s tests -v
 ### Syntax / import smoke
 
 ```bash
-python3 -m py_compile scripts/*.py
+python3 -m py_compile skills/persona/scripts/*.py
 ```
 
 ### Analyze-only smoke on a temp copy
@@ -23,7 +23,7 @@ This avoids overwriting tracked demo outputs while still testing the analysis pa
 ```bash
 tmpdir="$(mktemp -d)"
 cp demo/running-shoes/concept-test/results/results.json "$tmpdir/results.json"
-python3 scripts/analyze_results.py \
+python3 skills/persona/scripts/analyze_results.py \
   --input "$tmpdir/results.json" \
   --survey-type concept-test \
   --report-only
@@ -34,7 +34,7 @@ python3 scripts/analyze_results.py \
 Use this after prompt, config, or orchestration edits.
 
 ```bash
-python3 scripts/simulate_survey.py \
+python3 skills/persona/scripts/simulate_survey.py \
   --config demo/running-shoes/concept-test/config.json \
   --dry-run
 ```
@@ -42,51 +42,41 @@ python3 scripts/simulate_survey.py \
 ### Ask dry run
 
 ```bash
-python3 scripts/simulate_survey.py \
+python3 skills/persona/scripts/simulate_survey.py \
   --config configs/running-shoes-ask-demo.json \
   --dry-run
 ```
 
 ## 1. Triggering Tests
 
-### Should trigger (skill loads)
+Trigger cases live in `evals/`, one directory per case. `trigger-*` cases are
+requests that should load the skill; `no-trigger-*` cases are near misses
+that should not. Each case has one grader that checks whether the `persona`
+skill was invoked. Run them with Claude Code 2.1.269 or later:
 
-```
-- "Run a concept test for 3 new canned coffee products"
-- "Evaluate new canned coffee products"
-- "I want to do virtual consumer research on running shoes"
-- "Help me test these 3 product concepts with virtual consumers"
-- "Compare two ad headlines with a persona panel"
-- "Which package design resonates best with parents?"
-- "Generate a persona panel for EV purchase research"
-- "/persona concept-test EV concepts"
-- "I need a market research simulation for new snack brands"
-- "Run a virtual consumer panel study"
-- "Run a concept test with a 5-persona panel"
-- "/persona ask What frustrates you most about buying running shoes online?"
-- "/persona ask Why would you ignore this skincare ad?"
-- "Ask my panel what they think about this pricing"
-- "Ask the running shoes panel what they think about this new design"
-- "I want to explore motivations before doing a concept test"
+```bash
+claude plugin eval . --runs 1 --ablation none
 ```
 
-### Should NOT trigger (skill stays inactive)
+Each run is a real model session and counts against usage: the nine cases
+cost about a dollar at one run each. Run them before a release or after
+changing the skill's `description`, not on every change. To run a subset,
+filter by tag or name: `--tag trigger`, `--case 'trigger-ja-*'`.
 
-```
-- "Help me write Python code"
-- "What's the weather in San Francisco?"
-- "Create a presentation about our product"
-- "Analyze this CSV file"
-- "Help me create a TinyPerson persona" (different TinyTroupe framework)
-- "Generate a marketing persona document" (not survey-based research)
-- "Review this pull request"
-- "Write unit tests for my code"
-```
+Triggering is probabilistic, so judge a case on two or three runs
+(`--runs 3`) before concluding that a description change helped or hurt.
 
-Note: Claude may skip invoking the skill for very simple, single-step requests
-even when the description matches. Test with realistic multi-step requests
-(e.g., "run a concept test with 5 personas for 3 soda concepts" rather than
-just "concept test").
+When adding a case:
+
+- Write a realistic request, not a keyword. A request that never says
+  "persona" or "concept test" is the one worth testing.
+- Make it a request to do the work, with the inputs included. A prompt that
+  says "don't run anything yet" or "I'll paste the options next" lets the
+  agent answer from the description alone without loading the skill, which
+  fails the case for a reason unrelated to the description.
+- Keep the `append_system_prompt` note and the `allowed_tools` list from the
+  existing cases. Without them a triggered run goes on to generate a panel
+  and costs several times more.
 
 ## 2. Functional Tests
 
@@ -101,14 +91,14 @@ Then:
   - simulate_survey.py runs with survey_type=ask
   - results.json has N entries, each with short_answer and reasoning in responses
   - summary.json has top_signals, emotion_distribution
-  - report.md includes Theme Analysis, Response Profiles, Notable Verbatims
+  - report.md includes Direct Answer, Where They Agreed / Differed, Notable Verbatims
   - No preflight or validation failures
 ```
 
 ### Ask (dry-run, no API call)
 
 ```bash
-python3 scripts/simulate_survey.py \
+python3 skills/persona/scripts/simulate_survey.py \
   --config configs/running-shoes-ask-demo.json \
   --dry-run
 ```
@@ -124,9 +114,9 @@ When: Skill completes full workflow
 Then:
   - 5 personas generated with unique archetype labels
   - manifest.json created in personas/{survey-id}/
-  - simulate_survey.py runs with --backend claude-cli
+  - simulate_survey.py runs with the host agent's backend
   - results.json has 5 entries with valid responses
-  - report.md generated with Key Findings, Profile Analysis, Verbatims
+  - report.md generated with Preference Verdict, Key Findings, Verbatims
   - No preflight or validation failures
 ```
 
@@ -160,7 +150,7 @@ Then:
 Do not run this on every small change. Use it before release or after major workflow changes.
 
 ```bash
-python3 scripts/simulate_survey.py \
+python3 skills/persona/scripts/simulate_survey.py \
   --config demo/running-shoes/concept-test/config.json \
   --analyze --report-llm
 ```

@@ -2,8 +2,8 @@
 
 ## Scenario
 
-You are shopping for {{category}}. You've been shown three product concepts
-and asked to evaluate them.
+You are shopping for {{category}}. You've been shown the concepts below and
+asked to evaluate them.
 
 ## Concepts
 
@@ -12,7 +12,7 @@ and asked to evaluate them.
 ## Questions
 
 ### Q1: Preferred Option
-Which concept do you prefer most? Choose one: A, B, or C.
+Which concept do you prefer most? Choose exactly one, by its letter.
 
 ### Q2: Reasoning
 In your own words, explain why you chose that option. What about it appeals
@@ -33,7 +33,7 @@ What one thing would you change about your preferred concept to make it even bet
 ## Output Keys
 
 Each persona response must include:
-- `preferred_option`: "A", "B", or "C"
+- `preferred_option`: the letter of the chosen concept, e.g. "A"
 - `reasoning`: 2-4 sentences in persona's voice
 - `purchase_likelihood`: integer 1-5
 - `improvement`: 1-2 sentences

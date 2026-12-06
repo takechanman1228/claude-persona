@@ -1,84 +1,98 @@
 # Installation
 
-`claude-persona` can be installed either as a Claude Code plugin or as a local
-skill copied into `~/.claude/skills/persona/`.
+The `persona` skill follows the open [Agent Skills](https://agentskills.io)
+format and is self-contained in `skills/persona/`. It runs under Claude Code
+and Codex; other agents that read Agent Skills can load it, but persona calls
+need the `claude` or `codex` CLI.
 
 ## Prerequisites
 
 | Requirement | Version | Purpose |
 |-------------|---------|---------|
-| Claude Code | 2.1.173 tested; older versions degrade gracefully (no structured output / context isolation) | Runs `/persona` commands |
+| Claude Code or Codex CLI | Claude Code 2.1.173+ or Codex CLI 0.173+ tested; older versions run with fewer isolation guarantees | Runs the skill and the per-persona calls |
 | Python | 3.10+ | Simulation and analysis scripts |
-| git | latest | Clone or install script |
-| pip | latest | Optional dependency install for analysis |
+| pandas, matplotlib, seaborn | see `skills/persona/requirements.txt` | Analysis, charts, CSV export |
 
-`simulate_survey.py` and `analyze_results.py` expect Python 3.10+.
-For the analysis pipeline, install:
+The simulation itself has no Python dependencies. Install the analysis ones
+with:
 
 ```bash
-python3 -m pip install --user -r requirements.txt
+python3 -m pip install --user pandas matplotlib seaborn
 ```
 
-## Plugin Install
+## Claude Code
 
-```bash
+```
 /plugin marketplace add takechanman1228/claude-persona
-/plugin install claude-persona@claude-persona
+/plugin install persona-skills@claude-persona
 ```
 
-Restart Claude Code after installation.
+Restart Claude Code. The skill loads on its own when you ask a matching
+question, or call it directly as `/persona-skills:persona`.
 
-If your Claude Code build namespaces plugin commands, run:
+Upgrading from the plugin's former name, `claude-persona`: update the
+marketplace (`/plugin marketplace update claude-persona`) and Claude Code
+migrates the install to `persona-skills`. If it reports that the plugin is
+not cached, run `/reload-plugins`.
+
+## Codex
 
 ```bash
-/claude-persona:persona concept-test Running shoes: 3 concepts
+codex plugin marketplace add takechanman1228/claude-persona
+codex plugin add persona-skills@claude-persona
 ```
 
-Otherwise use the standard command:
+Start a new Codex session. The skill loads on its own when you ask a matching
+question, or call it directly as `$persona`.
+
+## Any agent, with a skills installer
 
 ```bash
-/persona concept-test Running shoes: 3 concepts
+# skills CLI: pick the agent with -a (claude-code, codex, cursor, ...)
+npx skills add takechanman1228/claude-persona -a codex
+
+# GitHub CLI 2.90+
+gh skill install takechanman1228/claude-persona persona --agent codex --scope user
 ```
 
-## One-Command Install
+## Install script
+
+Copies `skills/persona/` into your user skills folder and installs the
+analysis dependencies.
 
 ```bash
+# Claude Code (~/.claude/skills/persona)
 curl -fsSL https://raw.githubusercontent.com/takechanman1228/claude-persona/main/install.sh | bash
+
+# Codex (~/.agents/skills/persona)
+curl -fsSL https://raw.githubusercontent.com/takechanman1228/claude-persona/main/install.sh | bash -s -- --codex
 ```
 
-This copies the skill into `~/.claude/skills/persona/` and attempts a best-effort
-dependency install.
+From a clone: `bash install.sh`, `bash install.sh --codex`, or
+`bash install.sh --all`. On Windows use `install.ps1` (`-Codex`, `-All`).
+Installed this way, the skill is called as `/persona` in Claude Code.
 
-## Clone and Install
+## Manual install
 
 ```bash
 git clone https://github.com/takechanman1228/claude-persona.git
-bash claude-persona/install.sh
+cp -R claude-persona/skills/persona ~/.claude/skills/persona    # Claude Code
+cp -R claude-persona/skills/persona ~/.agents/skills/persona    # Codex
 ```
-
-## Manual Install
-
-```bash
-mkdir -p ~/.claude/skills/persona
-cp skills/persona/SKILL.md ~/.claude/skills/persona/SKILL.md
-cp CLAUDE.md ~/.claude/skills/persona/CLAUDE.md
-cp requirements.txt ~/.claude/skills/persona/requirements.txt
-cp -R scripts references templates demo docs assets ~/.claude/skills/persona/
-```
-
-Then restart Claude Code.
 
 ## Verify
 
-```bash
-ls ~/.claude/skills/persona/SKILL.md
-ls ~/.claude/skills/persona/scripts/simulate_survey.py
-ls ~/.claude/skills/persona/demo/running-shoes/concept-test/results/report.md
-```
-
-Optional sanity checks:
+Ask the agent "what skills are available?" and look for `persona`, or run the
+engine's dry run from a clone:
 
 ```bash
-python3 -m py_compile scripts/*.py
-python3 -m unittest discover -s tests -v
+python3 skills/persona/scripts/simulate_survey.py \
+  --config demo/running-shoes/concept-test/config.json --dry-run
 ```
+
+## Uninstall
+
+- Plugin: `/plugin uninstall persona-skills@claude-persona` (Claude Code) or
+  `codex plugin remove persona-skills@claude-persona` (Codex)
+- Script or manual install: `bash uninstall.sh`, or delete the `persona`
+  folder from the skills directory

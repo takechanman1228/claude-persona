@@ -6,12 +6,15 @@ Runs survey simulations with each persona as an independent API call,
 eliminating anchoring bias, consensus bias, and style contamination
 that occur when all personas share a single LLM context.
 
+Each persona call is a separate `claude -p` or `codex exec` process. The
+backend defaults to the CLI of the agent this script runs under.
+
 Usage:
-    python scripts/simulate_survey.py --config configs/rtd-soda-concept-test.json
-    python scripts/simulate_survey.py --config configs/rtd-soda-concept-test.json --dry-run
-    python scripts/simulate_survey.py --config configs/rtd-soda-concept-test.json --analyze
-    python scripts/simulate_survey.py --config configs/rtd-soda-concept-test.json --backend claude-cli --model claude-haiku-4-5-20251001 --concurrency 5
-    python scripts/simulate_survey.py --config demo/running-shoes/config.codex.json --backend codex-cli
+    python simulate_survey.py --config path/to/config.json
+    python simulate_survey.py --config path/to/config.json --dry-run
+    python simulate_survey.py --config path/to/config.json --analyze
+    python simulate_survey.py --config path/to/config.json --backend claude-cli --model haiku --concurrency 5
+    python simulate_survey.py --config path/to/config.json --backend codex-cli
 """
 
 import argparse
@@ -99,7 +102,7 @@ def load_config(path: Path) -> dict:
     if not panel_dir.is_dir():
         raise FileNotFoundError(
             f"Panel directory not found: {panel_dir}\n"
-            f"Run '/persona generate' first, or check 'panel_dir' in your config."
+            f"Build a panel first, or check 'panel_dir' in your config."
         )
     config["_panel_dir"] = panel_dir
 
@@ -187,7 +190,7 @@ def load_personas(panel_dir: Path) -> list[dict]:
     if not manifest_path.exists():
         raise FileNotFoundError(
             f"manifest.json not found in {panel_dir}. "
-            f"Run '/persona generate' first, or check your panel_dir path."
+            f"Build a panel first, or check your panel_dir path."
         )
 
     with open(manifest_path) as f:
@@ -456,7 +459,7 @@ def build_response_schema(
     survey_type: str,
     allowed_options: set[str] | None = None,
 ) -> dict:
-    """Build a minimal JSON schema for Codex structured outputs."""
+    """Build the per-survey-type JSON schema used for structured output."""
     schema = build_json_only_schema(
         REQUIRED_RESPONSE_KEYS.get(survey_type, []),
     )
@@ -469,10 +472,19 @@ def build_response_schema(
                 "type": "string",
                 "enum": sorted(allowed_options),
             }
-        response_properties.setdefault(
-            "reasoning",
-            {"type": "string", "minLength": 1},
+        response_properties.update(
+            {
+                "reasoning": {"type": "string", "minLength": 1},
+                "purchase_likelihood": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5,
+                },
+                "improvement": {"type": "string"},
+            }
         )
+        if not allowed_options:
+            response_properties["preferred_option"] = {"type": "string"}
     elif survey_type == "brand-map":
         response_properties.update(
             {
@@ -1348,12 +1360,11 @@ async def run_simulation(config: dict, dry_run: bool = False) -> list[dict]:
     print(f"Model: {format_model_label(config.get('_resolved_model'))}")
     print(f"Execution: {describe_backend(config['_resolved_backend'])}")
     print(f"Max concurrency: {config['max_concurrency']}")
-    if config["_resolved_backend"] == "claude-cli":
-        options = claude_call_options(config)
-        print(f"Structured output: {'on' if options['structured_output'] else 'off'}")
-        print(f"Context isolation: {'on' if options['isolation'] else 'off'}")
-        if options["fallback_model"]:
-            print(f"Fallback model: {options['fallback_model']}")
+    options = claude_call_options(config)
+    print(f"Structured output: {'on' if options['structured_output'] else 'off'}")
+    print(f"Context isolation: {'on' if options['isolation'] else 'off'}")
+    if config["_resolved_backend"] == "claude-cli" and options["fallback_model"]:
+        print(f"Fallback model: {options['fallback_model']}")
         if options["effort"]:
             print(f"Effort: {options['effort']}")
     print()
@@ -1427,11 +1438,7 @@ async def run_simulation(config: dict, dry_run: bool = False) -> list[dict]:
         print(f"DRY RUN — Prompt for: {name}")
         print(f"{'='*60}")
         print(f"\n--- BACKEND COMMAND ---\n")
-        preview_structured = (
-            config.get("structured_output", True)
-            if config["_resolved_backend"] == "claude-cli"
-            else True
-        )
+        preview_structured = config.get("structured_output", True)
         print(
             preview_command(
                 config["_resolved_backend"],

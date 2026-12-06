@@ -1,7 +1,8 @@
 {
-  "name": "claude-persona",
-  "version": "0.2.0",
-  "description": "Build a market-specific persona panel and pressure-test product concepts before fieldwork. Agent-separated simulation, adherence checks, and bundled demo outputs. Inspired by TinyTroupe.",
+  "name": "persona-skills",
+  "displayName": "Persona Skills",
+  "version": "0.3.0",
+  "description": "Agent skills for synthetic customer research, persona simulation, and concept testing.",
   "author": {
     "name": "takechanman1228",
     "url": "https://github.com/takechanman1228"
@@ -10,12 +11,13 @@
   "repository": "https://github.com/takechanman1228/claude-persona",
   "license": "MIT",
   "keywords": [
+    "synthetic-research",
     "consumer-research",
     "market-research",
     "concept-test",
     "persona",
     "panel",
-    "tinytroupe",
-    "claude-code-skill"
+    "agent-skills",
+    "tinytroupe"
   ]
 }

@@ -12,7 +12,7 @@ def load_module(module_name: str, relative_path: str):
     return module
 
 
-simulate_survey = load_module("simulate_survey", "scripts/simulate_survey.py")
+simulate_survey = load_module("simulate_survey", "skills/persona/scripts/simulate_survey.py")
 
 
 class ValidateResponseTests(unittest.TestCase):
@@ -484,13 +484,13 @@ class RunMetadataTests(unittest.TestCase):
         self.assertFalse(metadata["preflight"]["success"])
         self.assertEqual(metadata["preflight"]["error"], "network unreachable")
 
-    def test_config_file_is_repo_relative_and_topic_is_preserved(self):
+    def test_config_file_is_cwd_relative_and_topic_is_preserved(self):
         metadata = simulate_survey.build_run_metadata(
             {
                 "_resolved_backend": "claude-cli",
                 "_resolved_model": "sonnet",
                 "_config_path": str(
-                    simulate_survey.SKILL_DIR
+                    Path.cwd()
                     / "demo"
                     / "running-shoes"
                     / "concept-test"

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Persona Panel"
+  short_description: "Synthetic customer research with AI personas"
+  default_prompt: "Use $persona to test which of these product concepts our target customers prefer."
+policy:
+  allow_implicit_invocation: true

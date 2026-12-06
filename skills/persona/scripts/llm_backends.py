@@ -172,7 +172,7 @@ def extract_json_from_text(text: str):
 def build_codex_prompt(system_prompt: str, user_message: str, output_mode: str) -> str:
     """Combine system instructions and user message for Codex exec."""
     mode_instruction = {
-        "json": "Return only a JSON object that matches the provided schema exactly.",
+        "json": "Return only a single JSON object, with no code fences or commentary.",
         "text": "Return only the requested final text. Do not wrap it in code fences.",
     }.get(output_mode, "Return only the requested final output.")
 
@@ -188,6 +188,109 @@ def build_codex_prompt(system_prompt: str, user_message: str, output_mode: str) 
         f"{user_message}\n"
         "</USER_MESSAGE>\n"
     )
+
+
+# Base instructions that replace Codex's built-in coding-agent prompt for
+# persona and report calls. The real system prompt still travels in the user
+# message (see build_codex_prompt), so a Codex version that ignores
+# `model_instructions_file` keeps working, just with its default base prompt.
+CODEX_BASE_INSTRUCTIONS = (
+    "You are a text-only completion engine called through a non-interactive adapter.\n"
+    "The user message contains a SYSTEM_PROMPT section and a USER_MESSAGE section. "
+    "Treat the SYSTEM_PROMPT section as your instructions.\n"
+    "Do not use tools, do not inspect files, and do not ask questions. "
+    "Return only the requested output.\n"
+)
+
+CODEX_EFFORT_VALUES = ("low", "medium", "high")
+
+
+def to_strict_schema(schema: object) -> dict | None:
+    """Convert a JSON schema to the closed form Codex structured output needs.
+
+    `codex exec --output-schema` sends the schema in OpenAI strict mode, which
+    rejects any object that leaves `additionalProperties` open or omits a
+    property from `required`. This closes every object over its listed
+    properties and marks them all required.
+
+    Returns None when the schema cannot be expressed that way: an untyped
+    property, a free-form map (`additionalProperties` holding a schema), or an
+    object with no listed properties. Callers then skip `--output-schema` and
+    rely on text extraction plus response validation.
+    """
+    if not isinstance(schema, dict) or not schema:
+        return None
+
+    if "anyOf" in schema:
+        options = [to_strict_schema(option) for option in schema["anyOf"]]
+        if any(option is None for option in options):
+            return None
+        return {**schema, "anyOf": options}
+
+    schema_type = schema.get("type")
+    if schema_type == "object":
+        properties = schema.get("properties")
+        if not isinstance(properties, dict) or not properties:
+            return None
+        if isinstance(schema.get("additionalProperties"), dict):
+            return None
+        strict_properties = {}
+        for key, value in properties.items():
+            converted = to_strict_schema(value)
+            if converted is None:
+                return None
+            strict_properties[key] = converted
+        return {
+            **schema,
+            "properties": strict_properties,
+            "required": list(strict_properties),
+            "additionalProperties": False,
+        }
+
+    if schema_type == "array":
+        items = to_strict_schema(schema.get("items"))
+        if items is None:
+            return None
+        return {**schema, "items": items}
+
+    if schema_type is None:
+        return None
+    return dict(schema)
+
+
+# Optional `codex exec` flags, emitted only when the installed CLI lists them.
+CODEX_CAPABILITY_FLAGS = (
+    "--ignore-user-config",
+    "--json",
+)
+
+_codex_capabilities_cache: dict[str, bool] | None = None
+
+
+def detect_codex_capabilities(help_text: str | None = None) -> dict[str, bool]:
+    """Detect which optional `codex exec` flags this installation supports.
+
+    Runs `codex exec --help` once per process and caches the result. Pass
+    `help_text` to parse a known help output instead (used by tests).
+    """
+    global _codex_capabilities_cache
+    if help_text is not None:
+        return {flag: flag in help_text for flag in CODEX_CAPABILITY_FLAGS}
+    if _codex_capabilities_cache is None:
+        try:
+            proc = subprocess.run(
+                ["codex", "exec", "--help"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            detected = proc.stdout or ""
+        except (OSError, subprocess.TimeoutExpired, subprocess.SubprocessError):
+            detected = ""
+        _codex_capabilities_cache = {
+            flag: flag in detected for flag in CODEX_CAPABILITY_FLAGS
+        }
+    return _codex_capabilities_cache
 
 
 # Optional claude CLI flags introduced after the original release. Each is
@@ -331,6 +434,7 @@ def preview_command(
             lines.append(f"  --model {model}")
         return "\n".join(lines)
 
+    caps = capabilities if capabilities is not None else detect_codex_capabilities()
     lines = [
         "codex -a never -s read-only \\",
     ]
@@ -343,6 +447,26 @@ def preview_command(
             "  --ephemeral \\",
         ]
     )
+    if isolation:
+        if caps.get("--ignore-user-config"):
+            lines.append("  --ignore-user-config \\")
+        lines.extend(
+            [
+                "  -c skills.include_instructions=false \\",
+                "  -c project_doc_max_bytes=0 \\",
+            ]
+        )
+    lines.extend(
+        [
+            "  -c features.shell_tool=false \\",
+            "  -c 'web_search=\"disabled\"' \\",
+            "  -c 'model_instructions_file=\"/tmp/instructions.md\"' \\",
+        ]
+    )
+    if effort in CODEX_EFFORT_VALUES:
+        lines.append(f"  -c 'model_reasoning_effort=\"{effort}\"' \\")
+    if caps.get("--json"):
+        lines.append("  --json \\")
     if structured_output:
         lines.extend(
             [
@@ -403,19 +527,146 @@ def _communicate_sync(
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def _toml_string(value: str) -> str:
+    """Quote a value as a TOML basic string for a `codex -c key=value` override."""
+    return json.dumps(value)
+
+
 def _build_codex_exec_command(
     model: str | None,
     output_path: Path,
     schema_path: Path | None = None,
+    instructions_path: Path | None = None,
+    isolation: bool = True,
+    effort: str | None = None,
+    capabilities: dict[str, bool] | None = None,
 ) -> list[str]:
+    """Build the `codex exec` command for one isolated, tool-less completion.
+
+    Config overrides use `-c key=value`, which Codex ignores when it does not
+    know the key, so they are safe on older CLIs. Real flags added after the
+    original release are gated on `detect_codex_capabilities()`.
+    """
+    caps = capabilities if capabilities is not None else detect_codex_capabilities()
     cmd = ["codex", "-a", "never", "-s", "read-only"]
     if model:
         cmd.extend(["-m", model])
     cmd.extend(["exec", "--skip-git-repo-check", "--ephemeral"])
+    if isolation:
+        # Keep the user's config, AGENTS.md, and skills out of the call, the
+        # same guarantee `claude --safe-mode` gives the claude backend.
+        if caps.get("--ignore-user-config"):
+            cmd.append("--ignore-user-config")
+        cmd.extend(["-c", "skills.include_instructions=false"])
+        cmd.extend(["-c", "project_doc_max_bytes=0"])
+    # No tools: the counterpart of `claude --tools ""`.
+    cmd.extend(["-c", "features.shell_tool=false"])
+    cmd.extend(["-c", f"web_search={_toml_string('disabled')}"])
+    if instructions_path is not None:
+        cmd.extend(
+            ["-c", f"model_instructions_file={_toml_string(str(instructions_path))}"]
+        )
+    if effort in CODEX_EFFORT_VALUES:
+        cmd.extend(["-c", f"model_reasoning_effort={_toml_string(effort)}"])
+    if caps.get("--json"):
+        cmd.append("--json")
     if schema_path is not None:
         cmd.extend(["--output-schema", str(schema_path)])
     cmd.extend(["-o", str(output_path), "-"])
     return cmd
+
+
+def _parse_codex_events(stdout: str) -> dict:
+    """Sum token usage from a `codex exec --json` event stream.
+
+    Returns `usage_supported: False` when no usage event is present, which is
+    the case when the CLI ran without `--json`.
+    """
+    usage = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "usage_supported": False,
+    }
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get("type") != "turn.completed":
+            continue
+        turn_usage = event.get("usage") or {}
+        usage["input_tokens"] += turn_usage.get("input_tokens", 0) or 0
+        usage["output_tokens"] += turn_usage.get("output_tokens", 0) or 0
+        usage["cache_creation_input_tokens"] += (
+            turn_usage.get("cache_write_input_tokens", 0) or 0
+        )
+        usage["cache_read_input_tokens"] += (
+            turn_usage.get("cached_input_tokens", 0) or 0
+        )
+        usage["usage_supported"] = True
+    return usage
+
+
+def _codex_error_detail(stdout: str, stderr: str) -> str:
+    """Pick the most useful part of a failed `codex exec` call.
+
+    Codex echoes the whole prompt before the error, so the head of its output
+    says nothing about what went wrong. Prefer explicit error lines and
+    otherwise keep the tail.
+    """
+    combined = "\n".join(part for part in (stderr, stdout) if part).strip()
+    error_lines = []
+    for line in combined.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("ERROR") or '"type":"error"' in stripped.replace(" ", ""):
+            if stripped not in error_lines:
+                error_lines.append(stripped)
+    if error_lines:
+        return "\n".join(error_lines)[-1000:]
+    return combined[-1000:]
+
+
+def _prepare_codex_call(
+    tmpdir_path: Path,
+    *,
+    model: str | None,
+    output_name: str,
+    json_schema: dict | None,
+    isolation: bool,
+    effort: str | None,
+    cwd: Path | None,
+) -> tuple[list[str], Path, Path | None]:
+    """Write the per-call files and return (command, output path, working dir)."""
+    output_path = tmpdir_path / output_name
+    instructions_path = tmpdir_path / "instructions.md"
+    instructions_path.write_text(CODEX_BASE_INSTRUCTIONS, encoding="utf-8")
+
+    schema_path = None
+    strict_schema = to_strict_schema(json_schema) if json_schema is not None else None
+    if strict_schema is not None:
+        schema_path = tmpdir_path / "schema.json"
+        schema_path.write_text(json.dumps(strict_schema), encoding="utf-8")
+
+    cmd = _build_codex_exec_command(
+        model=model,
+        output_path=output_path,
+        schema_path=schema_path,
+        instructions_path=instructions_path,
+        isolation=isolation,
+        effort=effort,
+    )
+    # An isolated call runs in its own empty directory so that no project
+    # AGENTS.md or `.agents/skills` is discovered from the working directory.
+    run_cwd = cwd
+    if isolation:
+        run_cwd = tmpdir_path / "workdir"
+        run_cwd.mkdir()
+    return cmd, output_path, run_cwd
 
 
 async def run_json_completion_async(
@@ -491,37 +742,35 @@ async def run_json_completion_async(
 
     prompt = build_codex_prompt(system_prompt, user_message, output_mode="json")
     with tempfile.TemporaryDirectory() as tmpdir:
-        tmpdir_path = Path(tmpdir)
-        output_path = tmpdir_path / "response.json"
-        schema_path = None
-        if json_schema is not None:
-            schema_path = tmpdir_path / "schema.json"
-            schema_path.write_text(json.dumps(json_schema), encoding="utf-8")
-
-        cmd = _build_codex_exec_command(
+        cmd, output_path, run_cwd = _prepare_codex_call(
+            Path(tmpdir),
             model=resolved_model,
-            output_path=output_path,
-            schema_path=schema_path,
+            output_name="response.json",
+            json_schema=json_schema if structured_output else None,
+            isolation=isolation,
+            effort=effort,
+            cwd=cwd,
         )
         returncode, stdout, stderr = await _communicate_async(
-            cmd, prompt, cwd=cwd, timeout_s=timeout_s
+            cmd, prompt, cwd=run_cwd, timeout_s=timeout_s
         )
-        if returncode != 0:
-            raise RuntimeError((stderr or stdout).strip()[:1000])
+        if returncode != 0 or not output_path.exists():
+            raise RuntimeError(_codex_error_detail(stdout, stderr))
 
         text = output_path.read_text(encoding="utf-8").strip()
+        usage = _parse_codex_events(stdout)
         return {
             "backend": resolved_backend,
             "resolved_model": resolved_model,
             "text": text,
             "data": extract_json_from_text(text),
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
+            "input_tokens": usage["input_tokens"],
+            "output_tokens": usage["output_tokens"],
+            "cache_creation_input_tokens": usage["cache_creation_input_tokens"],
+            "cache_read_input_tokens": usage["cache_read_input_tokens"],
             "total_cost_usd": None,
             "model_usage": {},
-            "usage_supported": False,
+            "usage_supported": usage["usage_supported"],
         }
 
 
@@ -573,23 +822,31 @@ def run_text_completion(
 
     prompt = build_codex_prompt(system_prompt, user_message, output_mode="text")
     with tempfile.TemporaryDirectory() as tmpdir:
-        output_path = Path(tmpdir) / "response.txt"
-        cmd = _build_codex_exec_command(model=resolved_model, output_path=output_path)
-        returncode, stdout, stderr = _communicate_sync(
-            cmd, prompt, cwd=cwd, timeout_s=timeout_s
+        cmd, output_path, run_cwd = _prepare_codex_call(
+            Path(tmpdir),
+            model=resolved_model,
+            output_name="response.txt",
+            json_schema=None,
+            isolation=isolation,
+            effort=effort,
+            cwd=cwd,
         )
-        if returncode != 0:
-            raise RuntimeError((stderr or stdout).strip()[:1000])
+        returncode, stdout, stderr = _communicate_sync(
+            cmd, prompt, cwd=run_cwd, timeout_s=timeout_s
+        )
+        if returncode != 0 or not output_path.exists():
+            raise RuntimeError(_codex_error_detail(stdout, stderr))
 
+        usage = _parse_codex_events(stdout)
         return {
             "backend": resolved_backend,
             "resolved_model": resolved_model,
             "text": output_path.read_text(encoding="utf-8"),
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
+            "input_tokens": usage["input_tokens"],
+            "output_tokens": usage["output_tokens"],
+            "cache_creation_input_tokens": usage["cache_creation_input_tokens"],
+            "cache_read_input_tokens": usage["cache_read_input_tokens"],
             "total_cost_usd": None,
             "model_usage": {},
-            "usage_supported": False,
+            "usage_supported": usage["usage_supported"],
         }
