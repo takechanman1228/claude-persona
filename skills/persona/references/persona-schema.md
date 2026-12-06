@@ -95,9 +95,16 @@ ensuring compatibility with existing persona libraries.
 
 ### Always the full schema
 
-Populate every field in the schema above, whatever the panel size, with
-detailed style, behaviors, and routines. The engine builds each persona's
-prompt from these fields, so a thin persona gives thin answers.
+Populate every field in the schema above, whatever the panel size. A thin
+persona gives thin answers.
+
+The engine does not send the whole persona to the model. Each persona's
+prompt carries name, age, gender, occupation, residence, education, the full
+`style`, the Big Five scores and up to five traits, the five `interests`,
+`likes`, and `dislikes` most relevant to the topic, and the first three
+`beliefs`. Anything that should shape the answer on this topic (how often
+they buy the category, what they pay, what they distrust) belongs in those
+fields, not only in `behaviors` or `routines`.
 
 ### Segment-Driven Generation
 

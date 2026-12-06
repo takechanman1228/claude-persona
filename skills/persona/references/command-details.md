@@ -88,6 +88,7 @@ keys. Flags override the config. Omit them all for the defaults.
 | `"backend"` | `--backend` | `auto`, `claude-cli`, or `codex-cli`. `auto` uses the CLI of the agent the script runs under, then whichever is installed | `auto` |
 | `"model"` | `--model` | Model for persona calls | `sonnet` on Claude; the CLI's own default on Codex |
 | `"report_model"` | — | Model for the report synthesis call only | Same as `model` |
+| `"report_language"` | — | Language of the model-written `report.md`, for example `"Japanese"` | The model's choice, usually English |
 | `"max_concurrency"` | `--concurrency` | Parallel persona calls | 5 |
 | `"output_dir"` | — | Where the run is written | `outputs/<date>/<time>/<type>-<topic>/` |
 | `"isolation"` | `--no-isolation` | Keep the user's own context out of persona calls | On |

@@ -37,7 +37,11 @@ no two personas should occupy a similar position in the diversity space.
 ## Small Panel Diversity Rules (N ≤ 5)
 
 When generating 5 or fewer personas, diversity is critical because each persona carries
-disproportionate weight. Apply ALL of the following rules:
+disproportionate weight. Apply ALL of the following rules.
+
+An audience the user defined comes first. If they asked for office workers in their 20s
+and 30s, every persona is one, and a rule below that would need someone outside that
+audience (a retiree, a third age decade) is applied as far as the audience allows.
 
 1. **No same-gender + same-decade pairs**: If you have a 35F, the next female must be in
    a different decade (20s, 40s, 50s+).

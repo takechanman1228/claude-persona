@@ -1538,6 +1538,7 @@ def generate_llm_report(
     topic: str | None = None,
     isolation: bool = True,
     effort: str | None = None,
+    language: str | None = None,
 ) -> str:
     """Generate a narrative one-pager report using the resolved LLM backend."""
     system_prompt = _select_report_system_prompt(survey_type).format(
@@ -1556,6 +1557,12 @@ def generate_llm_report(
         f"{json.dumps(summary, indent=2, ensure_ascii=False)}\n\n"
         f"Generate the one-pager report now. Return only the markdown report content."
     )
+    if language and language.strip():
+        user_message += (
+            f"\n\nWrite the whole report in {language.strip()}, section headings "
+            "and table headers included. Keep persona names, option labels, and "
+            "quoted persona answers exactly as they appear in the data."
+        )
 
     try:
         completion = run_text_completion(
@@ -1649,6 +1656,10 @@ def main():
         choices=["low", "medium", "high", "xhigh", "max"],
         help="claude CLI effort level for the report call (not supported by haiku)",
     )
+    parser.add_argument(
+        "--language",
+        help="Language for the model-written report (default: the model's choice, usually English)",
+    )
     args = parser.parse_args()
 
     input_path = Path(args.input).resolve()
@@ -1714,6 +1725,7 @@ def main():
             topic=args.topic,
             isolation=not args.no_isolation,
             effort=args.effort,
+            language=args.language,
         )
     else:
         generate_markdown_report(

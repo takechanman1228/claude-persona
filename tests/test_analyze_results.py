@@ -283,6 +283,35 @@ class ReportPromptDispatchTests(unittest.TestCase):
                 )
         return captured.get("system_prompt", "")
 
+    def test_report_language_is_passed_to_the_model(self):
+        captured = {}
+
+        def _fake(*_args, user_message: str, **_kwargs):
+            captured.setdefault("messages", []).append(user_message)
+            return {"text": "# captured"}
+
+        responses = {"preferred_option": "A", "reasoning": "Because it fits."}
+        for language in ("Japanese", None):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                output_dir = Path(tmpdir)
+                results, df = self._build_minimal_fixture(responses, output_dir)
+                with unittest.mock.patch.object(
+                    analyze_results, "run_text_completion", side_effect=_fake
+                ):
+                    analyze_results.generate_llm_report(
+                        results,
+                        df,
+                        {"total_respondents": len(results)},
+                        "concept-test",
+                        output_dir,
+                        backend="codex-cli",
+                        topic="Test Topic",
+                        language=language,
+                    )
+        with_language, without = captured["messages"]
+        self.assertIn("Write the whole report in Japanese", with_language)
+        self.assertNotIn("Write the whole report in", without)
+
     def test_ask_survey_uses_ask_prompt(self):
         prompt = self._capture_system_prompt(
             "ask",

@@ -50,6 +50,9 @@ Read the rest from the request rather than asking for it:
   United States and say that you did.
 - **Panel size**: 5 by default, 15 for a segment-driven panel, or whatever
   the user asks for. Small, well-differentiated panels beat large generic ones.
+- **Audience**: when the user names one ("office workers in their 20s and
+  30s"), every persona belongs to it. Spread the panel within that audience;
+  the diversity rules in the reference files give way where they conflict.
 - **Options to compare**: these must come from the user. If they asked to
   compare concepts without describing them, ask for the descriptions; do not
   invent the stimuli. The same goes for anything a question points at ("this
@@ -188,7 +191,11 @@ Concept test:
 
 Start each option on its own line with a capital letter and a colon
 (`**A: Name** — ...`). The engine reads those letters to check that every
-persona picked a real option. Keep the user's wording for the options.
+persona picked a real option. Keep the user's wording for the options; when
+an option is only a line of copy, write `**A:** <the copy>` and add nothing.
+
+If the user is not writing in English, add `"report_language": "Japanese"`
+(their language) to either config so `report.md` is written in it.
 
 Ask:
 
@@ -220,7 +227,7 @@ retries failures, then writes `results.json`, `run_metadata.json`,
 `summary.json`, `results.csv`, charts, and `report.md` to the run
 directory. With no `backend` in the config, the engine uses the CLI of the
 agent it is running under, or failing that whichever of `claude` and `codex`
-is installed. `--dry-run` prints the first persona's prompt without calling a
+is installed (`claude` first). `--dry-run` prints the first persona's prompt without calling a
 model.
 
 The engine starts that CLI as a subprocess, and each call needs the network

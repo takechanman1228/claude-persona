@@ -1746,6 +1746,8 @@ def main():
             analyze_cmd.append("--no-isolation")
         if config.get("effort"):
             analyze_cmd.extend(["--effort", config["effort"]])
+        if config.get("report_language"):
+            analyze_cmd.extend(["--language", str(config["report_language"])])
         if config.get("topic"):
             analyze_cmd.extend(["--topic", config["topic"]])
         subprocess.run(analyze_cmd, check=True)

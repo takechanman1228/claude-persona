@@ -45,6 +45,8 @@ instead of a slash command.
   config.
 - A plugin icon (`skills/persona/assets/icon.svg` / `.png`), referenced from
   the Claude Code and Codex manifests and the skill's `agents/openai.yaml`.
+- `"report_language"` in the config (`--language` on `analyze_results.py`)
+  writes the model-written report in the user's language.
 - `validate_panel.py` accepts the `"teens"` and `"60s+"` age buckets that the
   sampling-plan prompt prescribes; they used to hard-fail slot adherence as
   unparseable.
